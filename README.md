@@ -1,152 +1,221 @@
+<div align="center">
+
+<img src="assets/logo.svg" alt="NetFix logo" width="128" height="128">
+
 # NetFix
 
-A cross-platform network repair tool for Windows, macOS and Linux, written in Rust. It can:
+**Fix your connection in one click.**
 
-- flush the DNS cache;
-- release and renew the IP address;
-- switch to Google DNS or OpenDNS;
-- set or clear the system proxy.
+A fast, native network repair tool for Windows, macOS and Linux:
+flush DNS, renew your IP, switch DNS providers, manage the system proxy and
+find the clearest Wi-Fi channel for your router.
 
-It ships two programs:
+[![Latest release](https://img.shields.io/github/v/release/berksemerci/netfix?label=release&color=5B8CFF)](https://github.com/berksemerci/netfix/releases/latest)
+[![Build](https://img.shields.io/github/actions/workflow/status/berksemerci/netfix/build.yml?branch=main&label=build)](https://github.com/berksemerci/netfix/actions/workflows/build.yml)
+[![Downloads](https://img.shields.io/github/downloads/berksemerci/netfix/total?color=3DD68C)](https://github.com/berksemerci/netfix/releases)
+![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-informational)
+![Rust](https://img.shields.io/badge/made%20with-Rust-orange?logo=rust)
+![Languages](https://img.shields.io/badge/languages-English%20%7C%20T%C3%BCrk%C3%A7e-lightgrey)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/berksemerci)
 
-| Program | Description |
+[**Download**](https://github.com/berksemerci/netfix/releases/latest) ·
+[Features](#features) ·
+[Screenshots](#screenshots) ·
+[Command line](#command-line) ·
+[Build from source](#building-from-source)
+
+</div>
+
+---
+
+## Features
+
+| | |
 |---|---|
-| `netfix-gui` | Modern desktop app (egui). The default program. |
-| `netfix` | Command-line tool for scripting. |
+| ⚡ **Quick Fix** | Flushes the DNS cache and renews your IP address with one click. This solves most "connected but no internet" problems. |
+| 🌐 **DNS switcher** | Switch between Automatic (DHCP), **Google DNS** (8.8.8.8) and **OpenDNS** (208.67.222.222). The DNS cache is flushed after every change. |
+| 🔌 **System proxy** | Set or remove a system-wide HTTP/HTTPS proxy with a bypass list. Input is validated before anything changes. |
+| 📶 **Wi-Fi channel advisor** | Scans nearby networks, scores every channel by interference and tells you which channel to set on your router. |
+| 📡 **Network status** | Shows interfaces, IP addresses, gateway, DNS servers and proxy settings at a glance. |
+| 📋 **Activity log** | The full output of every system command, ready to copy. |
+| 🌍 **English & Türkçe** | English by default. Switch the language from the sidebar and NetFix remembers your choice. |
+| 🖥️ **Native & lightweight** | A single small executable with no runtime to install. Comes with light and dark themes and uses native system fonts. |
+| ⌨️ **CLI included** | The `netfix` command does the same operations for scripts and remote sessions. |
 
-The interface is in **English** by default and can be switched to **Turkish** (Türkçe) at any time.
+## Screenshots
 
-## Download and install
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/overview.png" alt="Overview page"></td>
+    <td width="50%"><img src="docs/screenshots/wifi.png" alt="Wi-Fi channel advisor"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Overview</b>: Quick Fix and live network status</td>
+    <td align="center"><b>Wi-Fi</b>: channel scores and recommendation</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/dns.png" alt="DNS server page"></td>
+    <td width="50%"><img src="docs/screenshots/light.png" alt="Light theme in Turkish"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>DNS Server</b>: one-click provider switch</td>
+    <td align="center"><b>Light theme</b>, in Turkish</td>
+  </tr>
+</table>
 
-Prebuilt packages are on the [Releases](https://github.com/berksemerci/netfix/releases/latest) page:
+## Download
 
-| System | File | How to run |
+Get the latest version from the [**Releases**](https://github.com/berksemerci/netfix/releases/latest) page.
+
+| Platform | Package | Run |
 |---|---|---|
-| Windows 10/11 (x64) | `netfix-<version>-windows-x86_64.zip` | Extract the zip and double-click `netfix-gui.exe`. A UAC prompt appears. |
-| macOS 11+ (Apple Silicon and Intel) | `netfix-<version>-macos-universal.zip` | Extract the zip and double-click `NetFix.app`. You are asked for an administrator password. |
-| Linux x64 (glibc 2.35+) | `netfix-<version>-linux-x86_64.tar.gz` | Extract it with `tar xzf` and run `./netfix-gui`. Elevation goes through `pkexec`. |
+| **Windows** 10/11 (x64) | `netfix-<version>-windows-x86_64.zip` | Extract the zip and double-click `netfix-gui.exe`. |
+| **macOS** 11+ (Apple Silicon & Intel) | `netfix-<version>-macos-universal.zip` | Extract the zip and open `NetFix.app`. |
+| **Linux** x64 (glibc 2.35+) | `netfix-<version>-linux-x86_64.tar.gz` | Run `tar xzf netfix-*.tar.gz`, then `./netfix-gui`. |
 
-The builds are not code-signed, so you may see a warning the first time you open them:
+> [!NOTE]
+> The builds are not code-signed yet, so you may see a warning the first time you open them.
+>
+> - **Windows:** in SmartScreen, choose *More info* → *Run anyway*.
+> - **macOS:** right-click `NetFix.app` → *Open*, or run `xattr -dr com.apple.quarantine NetFix.app`.
 
-- **Windows:** in the SmartScreen dialog, choose "More info" → "Run anyway".
-- **macOS:** right-click `NetFix.app` and choose "Open", or run:
+## Administrator rights
 
-  ```sh
-  xattr -dr com.apple.quarantine NetFix.app
-  ```
+NetFix changes system network settings, so it **always runs with administrator/root rights**.
 
-## Administrator rights are required
+- **Desktop app:** relaunches itself elevated when needed.
+  - **Windows:** a UAC prompt.
+  - **macOS:** your administrator password.
+  - **Linux:** `pkexec`.
 
-NetFix changes system network settings, so it **always** runs with administrator/root rights.
+  If you decline, NetFix explains why it needs the rights and offers to try again.
+- **Command line:** exits with code `2` when not elevated. Use an administrator terminal on Windows, or `sudo netfix …` on macOS and Linux.
 
-**Desktop app:** when started without those rights, it relaunches itself elevated:
+Links, such as the *Buy me a coffee* button, always open in your normal user's browser, never with administrator rights.
 
-- Windows shows a UAC prompt.
-- macOS asks for an administrator password.
-- Linux asks through `pkexec`.
+## Wi-Fi channel advisor
 
-If you decline, NetFix shows an "Administrator rights required" screen with a button to try again.
+NetFix scans the access points around you and estimates the interference on every channel:
 
-**Command line:** it exits with an error (exit code 2) when not elevated.
+- **Stronger networks count more.** Their weight grows about 10× for every 10 dB.
+- **2.4 GHz overlap is modelled.** A network on channel 7 also disturbs channels 3–11. Only the non-overlapping channels **1, 6 and 11** are recommended.
+- **5 GHz neighbours** that use wide channels in the same 80 MHz block are taken into account. Non-DFS channels are preferred.
+- **Your own router and mesh nodes are ignored.** These are access points that broadcast your network's name.
 
-- Windows: open the terminal with "Run as administrator".
-- macOS/Linux: use `sudo netfix ...`.
+You get your current channel's load (Clear / Light / Busy / Congested) and a recommended channel. You'll be told to switch only when another channel is clearly better.
 
-## Desktop app
+> [!TIP]
+> NetFix can't change your router's settings. Open your router's admin page (often `http://192.168.1.1`, or the address printed on its label) and set the channel under **Wireless › Channel**.
 
-- **Overview**
-  - *Quick Fix*: flushes DNS and renews the IP with one click.
-  - Separate buttons for each of those two steps.
-  - Live network status: interfaces, IP, gateway, DNS and proxy.
-- **DNS Server:** choose Automatic (DHCP), Google DNS or OpenDNS.
-- **Proxy**
-  - Enter a server, a port and a bypass list.
-  - Input is validated before anything is changed.
-  - Enable and Remove buttons.
-- **Activity Log:** the output of every system command, with a button to copy it to the clipboard.
-- **Language:** EN / TR switch in the sidebar. The choice is remembered.
-- **Theme:** light and dark themes.
+**Scanning requirements**
 
-Operations run in the background, so the window never freezes. Native system fonts are used: Segoe UI on Windows, San Francisco on macOS, and the fontconfig defaults on Linux.
+| Platform | Notes |
+|---|---|
+| Windows | Recent Windows 11 builds only allow Wi-Fi scanning while **Location** is on: *Settings › Privacy & security › Location*, including *Let desktop apps access your location*. |
+| macOS | Without Location permission, network names are hidden but channel data is still used. Newer versions may omit the signal of nearby networks. |
+| Linux | Uses NetworkManager (`nmcli`), or `iw` when NetworkManager isn't installed. |
 
 ## Command line
+
+```console
+$ sudo netfix wifi
+→ Scanning Wi-Fi networks...
+=== Wi-Fi networks (11, interface: wlan0) ===
+  SSID                               Signal    Ch     Band  Security
+* HomeNet                       -48 dBm 100%     6  2.4 GHz  WPA2-Personal
+  Superonline_A3F2              -58 dBm  84%     6  2.4 GHz  WPA2-Personal
+  …
+=== Channel advice ===
+• "HomeNet" is on channel 6 (2.4 GHz): Congested, 5 other network(s) overlap it.
+• Switch your router to channel 1 (Light, 3 overlapping network(s)) for a stronger, more stable connection.
+```
 
 | Command | Description |
 |---|---|
 | `netfix flush` | Flush the DNS cache |
 | `netfix renew` | Release and renew the IP address |
-| `netfix all` | Flush + renew |
-| `netfix dns google` / `netfix dns opendns` | Switch the DNS provider |
+| `netfix all` | Flush DNS + renew IP |
+| `netfix dns google` · `netfix dns opendns` | Switch the DNS provider |
 | `netfix dns-reset` | Set DNS back to automatic (DHCP) |
 | `netfix proxy-set <host> <port> [--bypass "localhost,127.0.0.1"]` | Set the system proxy |
-| `netfix proxy-clear` | Clear the system proxy |
+| `netfix proxy-clear` | Remove the system proxy |
 | `netfix status` | Show the network status |
+| `netfix wifi` | Scan Wi-Fi and recommend the clearest channel |
+
+Add `--lang tr` to any command for Turkish output.
 
 ## Language
 
-English is the default. NetFix chooses the language in this order, first match wins:
+English is the default. NetFix picks the language in this order:
 
-1. The `--lang en|tr` option, for example `netfix status --lang tr`.
+1. The `--lang en|tr` option.
 2. The `NETFIX_LANG=en|tr` environment variable.
-3. The choice made with the EN / TR switch in the app. It is saved under `%APPDATA%\netfix` on Windows, `~/Library/Application Support/netfix` on macOS, and `~/.config/netfix` on Linux.
+3. The saved choice from the app's **EN / TR** switch:
+   - **Windows:** `%APPDATA%\netfix`
+   - **macOS:** `~/Library/Application Support/netfix`
+   - **Linux:** `~/.config/netfix`
 4. English.
 
-## How it works on each platform
+## How it works
+
+NetFix uses each platform's own tools and APIs. It has no background service and collects no telemetry.
 
 | Action | Windows | macOS | Linux |
 |---|---|---|---|
 | DNS flush | `ipconfig /flushdns` | `dscacheutil` + `mDNSResponder` | `resolvectl` / nscd / dnsmasq |
 | IP renew | `ipconfig /release` + `/renew` | `ipconfig set <dev> DHCP` | `nmcli` / `dhclient` / `dhcpcd` / `networkctl` |
 | DNS servers | `netsh interface ipv4` | `networksetup -setdnsservers` | `nmcli` / `resolvectl` / `resolv.conf` |
-| Proxy | Registry (WinINet) + `netsh winhttp` | `networksetup` web/secure proxy | `gsettings` (for the desktop user) + `/etc/profile.d/netfix-proxy.sh` |
+| Proxy | Registry (WinINet) + `netsh winhttp` | `networksetup` web/secure proxy | `gsettings` + `/etc/profile.d/netfix-proxy.sh` |
+| Wi-Fi scan | Native WLAN API (`wlanapi.dll`) | `system_profiler` (`airport` on older macOS) | `nmcli` / `iw` |
 
 ## Building from source
 
-You need [Rust](https://rustup.rs). Build each platform on that platform.
-
-**Linux** (X11/Wayland development packages may be needed):
+You need [Rust](https://rustup.rs) (stable). Build each platform on that platform:
 
 ```sh
+git clone https://github.com/berksemerci/netfix.git
+cd netfix
 cargo build --release
 ```
 
-**macOS:**
+The output is `target/release/netfix-gui` (desktop app) and `target/release/netfix` (CLI).
 
-```sh
-cargo build --release
-```
+<details>
+<summary><b>Platform notes</b></summary>
 
-**Windows:** with the MSVC toolchain, `cargo build --release` is enough. To build with the GNU toolchain instead:
+- **Linux:** you may need X11/Wayland development packages, e.g. on Debian/Ubuntu:
+  `sudo apt install libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libwayland-dev libgl1-mesa-dev`.
+- **Windows (MSVC):** `cargo build --release` is enough.
+- **Windows (GNU toolchain):** install MinGW with
+  `winget install --id BrechtSanders.WinLibs.POSIX.MSVCRT --exact`, then run `.\build.ps1`.
 
-1. Install MinGW:
+</details>
 
-   ```powershell
-   winget install --id BrechtSanders.WinLibs.POSIX.MSVCRT --exact
-   ```
+<details>
+<summary><b>Developer notes</b></summary>
 
-2. Build:
+- **Tests:** `cargo test` runs the Wi-Fi scoring and the platform output parsers on any OS.
+- **Type-check other platforms from one machine:**
 
-   ```powershell
-   .\build.ps1
-   ```
+  ```sh
+  rustup target add x86_64-unknown-linux-gnu x86_64-apple-darwin
+  cargo check --all-targets --target x86_64-unknown-linux-gnu
+  cargo check --all-targets --target x86_64-apple-darwin
+  ```
 
-`build.ps1` puts MinGW's `dlltool`/`as` on the PATH and builds in release mode.
+- **Debug-only environment variables** (release builds ignore them):
+  - `NETFIX_DEV_PREVIEW=1`: open the UI without elevating. Operations will fail.
+  - `NETFIX_DEV_PAGE=dns|proxy|wifi|log`: open that page first.
+  - `NETFIX_DEV_WIFI_DEMO=1`: use sample Wi-Fi data instead of a real scan.
+  - `NETFIX_DEV_SCREENSHOT=1`: show sample data everywhere, used for the screenshots above.
+- **CI:** [GitHub Actions](.github/workflows/build.yml) builds all three platforms on every push. A `v*` tag publishes a release.
 
-The output is `target/release/netfix-gui(.exe)` and `target/release/netfix(.exe)`.
+</details>
 
-GitHub Actions ([`.github/workflows/build.yml`](.github/workflows/build.yml)) builds all three platforms on every push. Pushing a `v*` tag publishes the packages as a GitHub release.
+## Support
 
-### Developer notes
+If NetFix saved you some time, consider buying me a coffee:
 
-These environment variables only work in **debug** builds; release builds ignore them:
+<a href="https://buymeacoffee.com/berksemerci"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black" alt="Buy Me a Coffee"></a>
 
-- `NETFIX_DEV_PREVIEW=1` opens the UI without elevating. Operations will fail.
-- `NETFIX_DEV_PAGE=dns|proxy|log` opens that page first.
-
-To type-check the other platforms from Windows:
-
-```sh
-rustup target add x86_64-unknown-linux-gnu x86_64-apple-darwin
-cargo check --all-targets --target x86_64-unknown-linux-gnu
-cargo check --all-targets --target x86_64-apple-darwin
-```
+Bug reports and feature requests are welcome in [Issues](https://github.com/berksemerci/netfix/issues).
