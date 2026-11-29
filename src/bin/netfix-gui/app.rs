@@ -2,7 +2,7 @@
 
 use crate::theme::{self, Palette};
 use eframe::egui::{self, Align, Color32, Layout, Margin, RichText, ScrollArea, Stroke, Ui};
-use netfix::{Action, DnsProvider, ProxyConfig};
+use netfix::{i18n, t, ts, Action, DnsProvider, Lang, ProxyConfig};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::{Duration, Instant};
 
@@ -149,9 +149,9 @@ impl NetFixApp {
                     let ok = result.is_ok();
                     let detail = clean(&result.unwrap_or_else(|e| e));
                     let text = if ok {
-                        format!("{title} tamamlandı.")
+                        t!("{title}: done.", "{title} tamamlandı.")
                     } else {
-                        format!("{title} başarısız oldu. Ayrıntılar günlükte.")
+                        t!("{title} failed. See the log for details.", "{title} başarısız oldu. Ayrıntılar günlükte.")
                     };
                     self.toast = Some(Toast { ok, text, since: Instant::now() });
                     self.log.push(LogEntry { time: now(), title, ok, detail });
@@ -190,18 +190,18 @@ impl NetFixApp {
                     ui.vertical(|ui| {
                         ui.add_space(-2.0);
                         ui.label(RichText::new("NetFix").size(19.0).family(crate::fonts::semibold()));
-                        ui.label(RichText::new("Ağ bakım aracı").size(12.0).color(p.weak));
+                        ui.label(RichText::new(ts("Network repair tool", "Ağ bakım aracı")).size(12.0).color(p.weak));
                     });
                 });
                 ui.add_space(22.0);
-                ui.label(RichText::new("MENÜ").size(11.0).color(p.weak).family(crate::fonts::semibold()));
+                ui.label(RichText::new(ts("MENU", "MENÜ")).size(11.0).color(p.weak).family(crate::fonts::semibold()));
                 ui.add_space(2.0);
 
                 let items = [
-                    (Page::Overview, "🏠", "Genel Bakış"),
-                    (Page::Dns, "🌐", "DNS Sunucusu"),
+                    (Page::Overview, "🏠", ts("Overview", "Genel Bakış")),
+                    (Page::Dns, "🌐", ts("DNS Server", "DNS Sunucusu")),
                     (Page::Proxy, "🔌", "Proxy"),
-                    (Page::Log, "📋", "İşlem Günlüğü"),
+                    (Page::Log, "📋", ts("Activity Log", "İşlem Günlüğü")),
                 ];
                 for (page, icon, label) in items {
                     let label = if page == Page::Log && !self.log.is_empty() {
@@ -220,7 +220,11 @@ impl NetFixApp {
                             .size(11.5)
                             .color(p.weak),
                     );
-                    let (icon, label) = if self.dark { ("☀", "Açık tema") } else { ("🌙", "Koyu tema") };
+                    let (icon, label) = if self.dark {
+                        ("☀", ts("Light theme", "Açık tema"))
+                    } else {
+                        ("🌙", ts("Dark theme", "Koyu tema"))
+                    };
                     if ui
                         .add_sized(
                             [ui.available_width(), 34.0],
@@ -231,13 +235,43 @@ impl NetFixApp {
                         self.dark = !self.dark;
                         theme::apply(ui.ctx(), self.dark);
                     }
+                    self.language_switch(ui, &p);
                     if self.elevated {
-                        theme::pill(ui, "Yönetici yetkisi aktif", p.success, p.success_soft);
+                        theme::pill(ui, ts("Running as administrator", "Yönetici yetkisi aktif"), p.success, p.success_soft);
                     } else {
-                        theme::pill(ui, "Yönetici yetkisi yok", p.danger, p.danger_soft);
+                        theme::pill(ui, ts("Not running as administrator", "Yönetici yetkisi yok"), p.danger, p.danger_soft);
                     }
                 });
             });
+    }
+
+    /// EN | TR segmented switch; the choice is saved for next time.
+    fn language_switch(&mut self, ui: &mut Ui, p: &Palette) {
+        let current = i18n::lang();
+        let mut chosen = None;
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            let w = (ui.available_width() - 6.0) / 2.0;
+            for lang in Lang::ALL {
+                let selected = lang == current;
+                let label = format!("{}  {}", lang.code().to_uppercase(), lang.native_name());
+                let b = if selected {
+                    theme::primary_button(p, &label)
+                } else {
+                    theme::secondary_button(p, &label)
+                }
+                .min_size(egui::vec2(w, 30.0));
+                if ui.add(b).clicked() && !selected {
+                    chosen = Some(lang);
+                }
+            }
+        });
+        if let Some(lang) = chosen {
+            i18n::set_lang(lang);
+            i18n::save(lang);
+            // Status headings come from the platform layer; reload them.
+            self.refresh_status(ui.ctx());
+        }
     }
 
     fn status_bar(&mut self, ui: &mut Ui) {
@@ -254,11 +288,11 @@ impl NetFixApp {
                 ui.horizontal_centered(|ui| match &self.busy {
                     Some(t) => {
                         ui.spinner();
-                        ui.label(RichText::new(format!("{t} sürüyor...")).color(p.accent));
+                        ui.label(RichText::new(t!("{t} in progress...", "{t} sürüyor...")).color(p.accent));
                     }
                     None => {
                         theme::dot(ui, p.success);
-                        ui.label(RichText::new("Hazır").color(p.weak));
+                        ui.label(RichText::new(ts("Ready", "Hazır")).color(p.weak));
                     }
                 });
             });
@@ -285,11 +319,11 @@ impl NetFixApp {
                     ui.label(RichText::new(icon).color(fg).family(crate::fonts::semibold()));
                     ui.label(RichText::new(&t.text).color(fg).family(crate::fonts::semibold()));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if !t.ok && ui.small_button("Günlüğü aç").clicked() {
+                        if !t.ok && ui.small_button(ts("Open log", "Günlüğü aç")).clicked() {
                             self.page = Page::Log;
                             close = true;
                         }
-                        if ui.small_button("✖").on_hover_text("Kapat").clicked() {
+                        if ui.small_button("✖").on_hover_text(ts("Close", "Kapat")).clicked() {
                             close = true;
                         }
                     });
@@ -312,7 +346,12 @@ impl NetFixApp {
     fn overview(&mut self, ui: &mut Ui) {
         let p = self.pal();
         let idle = self.busy.is_none();
-        Self::page_header(ui, &p, "Genel Bakış", "Bağlantı sorunlarını tek tıkla giderin.");
+        Self::page_header(
+            ui,
+            &p,
+            ts("Overview", "Genel Bakış"),
+            ts("Fix connection problems with one click.", "Bağlantı sorunlarını tek tıkla giderin."),
+        );
 
         // Hero: quick fix.
         egui::Frame::new()
@@ -328,19 +367,25 @@ impl NetFixApp {
                     let text_w = (ui.available_width() - BTN_W - 20.0).max(180.0);
                     ui.allocate_ui_with_layout(egui::vec2(text_w, 0.0), Layout::top_down(Align::Min), |ui| {
                         ui.set_width(text_w);
-                        ui.label(RichText::new("⚡  Hızlı Onarım").size(20.0).family(crate::fonts::semibold()));
+                        ui.label(RichText::new(ts("⚡  Quick Fix", "⚡  Hızlı Onarım")).size(20.0).family(crate::fonts::semibold()));
                         ui.label(
-                            RichText::new("DNS önbelleğini temizler ve IP adresini yeniler. Çoğu bağlantı sorununu çözer.")
+                            RichText::new(ts(
+                                "Flushes the DNS cache and renews your IP address. Solves most connection problems.",
+                                "DNS önbelleğini temizler ve IP adresini yeniler. Çoğu bağlantı sorununu çözer.",
+                            ))
                                 .color(p.weak),
                         );
                         ui.label(
-                            RichText::new("⚠ Yenileme sırasında bağlantı birkaç saniye kesilebilir.")
+                            RichText::new(ts(
+                                "⚠ Your connection may drop for a few seconds while renewing.",
+                                "⚠ Yenileme sırasında bağlantı birkaç saniye kesilebilir.",
+                            ))
                                 .size(12.5)
                                 .color(p.warn),
                         );
                     });
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        let b = theme::primary_button(&p, "Onarımı Başlat").min_size(egui::vec2(BTN_W, 44.0));
+                        let b = theme::primary_button(&p, ts("Start Repair", "Onarımı Başlat")).min_size(egui::vec2(BTN_W, 44.0));
                         if ui.add_enabled(idle, b).clicked() {
                             self.start(Action::QuickFix, ui.ctx());
                         }
@@ -351,18 +396,24 @@ impl NetFixApp {
 
         ui.columns(2, |cols| {
             theme::card(&mut cols[0], &p, |ui| {
-                theme::card_title(ui, "🗑", "DNS Önbelleği");
-                ui.label(RichText::new("Eski veya hatalı DNS kayıtlarını siler; siteler yeniden çözümlenir.").color(p.weak));
+                theme::card_title(ui, "🗑", ts("DNS Cache", "DNS Önbelleği"));
+                ui.label(RichText::new(ts(
+                    "Removes stale or broken DNS records so sites are looked up again.",
+                    "Eski veya hatalı DNS kayıtlarını siler; siteler yeniden çözümlenir.",
+                )).color(p.weak));
                 ui.add_space(4.0);
-                if ui.add_enabled(idle, theme::secondary_button(&p, "Önbelleği Temizle")).clicked() {
+                if ui.add_enabled(idle, theme::secondary_button(&p, ts("Flush Cache", "Önbelleği Temizle"))).clicked() {
                     self.start(Action::FlushDns, ui.ctx());
                 }
             });
             theme::card(&mut cols[1], &p, |ui| {
-                theme::card_title(ui, "🔄", "IP Adresi");
-                ui.label(RichText::new("IP adresini bırakır ve DHCP sunucusundan yenisini ister.").color(p.weak));
+                theme::card_title(ui, "🔄", ts("IP Address", "IP Adresi"));
+                ui.label(RichText::new(ts(
+                    "Releases your IP address and requests a new one from the DHCP server.",
+                    "IP adresini bırakır ve DHCP sunucusundan yenisini ister.",
+                )).color(p.weak));
                 ui.add_space(4.0);
-                if ui.add_enabled(idle, theme::secondary_button(&p, "IP Adresini Yenile")).clicked() {
+                if ui.add_enabled(idle, theme::secondary_button(&p, ts("Renew IP Address", "IP Adresini Yenile"))).clicked() {
                     self.start(Action::RenewIp, ui.ctx());
                 }
             });
@@ -372,10 +423,10 @@ impl NetFixApp {
         // Network status.
         theme::card(ui, &p, |ui| {
             ui.horizontal(|ui| {
-                theme::card_title(ui, "📡", "Ağ Durumu");
+                theme::card_title(ui, "📡", ts("Network Status", "Ağ Durumu"));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if ui
-                        .add_enabled(!self.status_loading, theme::secondary_button(&p, "⟳  Yenile").min_size(egui::vec2(0.0, 30.0)))
+                        .add_enabled(!self.status_loading, theme::secondary_button(&p, ts("⟳  Refresh", "⟳  Yenile")).min_size(egui::vec2(0.0, 30.0)))
                         .clicked()
                     {
                         self.refresh_status(ui.ctx());
@@ -383,7 +434,7 @@ impl NetFixApp {
                     if self.status_loading {
                         ui.spinner();
                     } else if let Some(t) = &self.status_time {
-                        ui.label(RichText::new(format!("Son güncelleme {t}")).size(12.0).color(p.weak));
+                        ui.label(RichText::new(t!("Updated {t}", "Son güncelleme {t}")).size(12.0).color(p.weak));
                     }
                 });
             });
@@ -397,7 +448,7 @@ impl NetFixApp {
                     ScrollArea::vertical().id_salt("status").max_height(280.0).auto_shrink([false, true]).show(ui, |ui| {
                         match &self.status {
                             None => {
-                                ui.label(RichText::new("Durum alınıyor...").color(p.weak));
+                                ui.label(RichText::new(ts("Loading status...", "Durum alınıyor...")).color(p.weak));
                             }
                             Some(Ok(s)) => {
                                 ui.add(egui::Label::new(RichText::new(s).monospace()).selectable(true));
@@ -417,23 +468,31 @@ impl NetFixApp {
         Self::page_header(
             ui,
             &p,
-            "DNS Sunucusu",
-            "Etkin ağ bağdaştırıcılarının kullandığı DNS sunucusunu seçin.",
+            ts("DNS Server", "DNS Sunucusu"),
+            ts(
+                "Choose the DNS server used by your active network adapters.",
+                "Etkin ağ bağdaştırıcılarının kullandığı DNS sunucusunu seçin.",
+            ),
         );
 
         let options = [
-            (DnsChoice::Auto, "Otomatik (DHCP)", "ağdan alınır", "Modeminizin veya internet sağlayıcınızın DNS'i."),
+            (
+                DnsChoice::Auto,
+                ts("Automatic (DHCP)", "Otomatik (DHCP)"),
+                ts("from your network", "ağdan alınır"),
+                ts("The DNS of your router or internet provider.", "Modeminizin veya internet sağlayıcınızın DNS'i."),
+            ),
             (
                 DnsChoice::Provider(DnsProvider::Google),
                 "Google DNS",
                 "8.8.8.8 · 8.8.4.4",
-                "Hızlı ve güvenilir, dünya çapında yaygın.",
+                ts("Fast and reliable, used worldwide.", "Hızlı ve güvenilir, dünya çapında yaygın."),
             ),
             (
                 DnsChoice::Provider(DnsProvider::Opendns),
                 "OpenDNS",
                 "208.67.222.222 · 208.67.220.220",
-                "Cisco altyapısı, kimlik avı sitelerine karşı koruma.",
+                ts("Run by Cisco, with protection against phishing sites.", "Cisco altyapısı, kimlik avı sitelerine karşı koruma."),
             ),
         ];
         ui.columns(3, |cols| {
@@ -445,28 +504,35 @@ impl NetFixApp {
         });
         ui.add_space(8.0);
         ui.horizontal(|ui| {
-            if ui.add_enabled(idle, theme::primary_button(&p, "  Seçimi Uygula  ")).clicked() {
+            if ui.add_enabled(idle, theme::primary_button(&p, ts("  Apply  ", "  Seçimi Uygula  "))).clicked() {
                 let action = match self.dns_choice {
                     DnsChoice::Auto => Action::ResetDns,
                     DnsChoice::Provider(pr) => Action::SetDns(pr),
                 };
                 self.start(action, ui.ctx());
             }
-            ui.label(RichText::new("ℹ Değişiklikten sonra DNS önbelleği otomatik temizlenir.").size(12.5).color(p.weak));
+            ui.label(RichText::new(ts(
+                "ℹ The DNS cache is flushed automatically after the change.",
+                "ℹ Değişiklikten sonra DNS önbelleği otomatik temizlenir.",
+            )).size(12.5).color(p.weak));
         });
     }
 
     fn validate_proxy(&self) -> Result<ProxyConfig, String> {
         let host = self.proxy_host.trim();
         if host.is_empty() {
-            return Err("Sunucu adresi boş olamaz.".into());
+            return Err(ts("The server address cannot be empty.", "Sunucu adresi boş olamaz.").into());
         }
         if host.contains(char::is_whitespace) || host.contains("://") {
-            return Err("Sunucu adresini protokol olmadan yazın (ör. 127.0.0.1 veya proxy.sirket.com).".into());
+            return Err(ts(
+                "Enter the server without a protocol (e.g. 127.0.0.1 or proxy.example.com).",
+                "Sunucu adresini protokol olmadan yazın (ör. 127.0.0.1 veya proxy.sirket.com).",
+            )
+            .into());
         }
         let port: u16 = match self.proxy_port.trim().parse() {
             Ok(p) if p > 0 => p,
-            _ => return Err("Port 1 ile 65535 arasında bir sayı olmalı.".into()),
+            _ => return Err(ts("Port must be a number from 1 to 65535.", "Port 1 ile 65535 arasında bir sayı olmalı.").into()),
         };
         let bypass = self.proxy_bypass.trim();
         Ok(ProxyConfig {
@@ -479,17 +545,25 @@ impl NetFixApp {
     fn proxy_page(&mut self, ui: &mut Ui) {
         let p = self.pal();
         let idle = self.busy.is_none();
-        Self::page_header(ui, &p, "Proxy", "Sistem genelinde HTTP/HTTPS proxy ayarlayın veya kaldırın.");
+        Self::page_header(
+            ui,
+            &p,
+            "Proxy",
+            ts(
+                "Set or remove a system-wide HTTP/HTTPS proxy.",
+                "Sistem genelinde HTTP/HTTPS proxy ayarlayın veya kaldırın.",
+            ),
+        );
 
         theme::card(ui, &p, |ui| {
-            theme::card_title(ui, "🔌", "Proxy Sunucusu");
+            theme::card_title(ui, "🔌", ts("Proxy Server", "Proxy Sunucusu"));
             ui.add_space(6.0);
             egui::Grid::new("proxy_form").num_columns(2).spacing([16.0, 12.0]).show(ui, |ui| {
                 let field_w = 400.0;
-                ui.label("Sunucu");
+                ui.label(ts("Server", "Sunucu"));
                 ui.add(
                     egui::TextEdit::singleline(&mut self.proxy_host)
-                        .hint_text("ör. 127.0.0.1 veya proxy.sirket.com")
+                        .hint_text(ts("e.g. 127.0.0.1 or proxy.example.com", "ör. 127.0.0.1 veya proxy.sirket.com"))
                         .desired_width(field_w)
                         .margin(Margin::symmetric(10, 8)),
                 );
@@ -503,7 +577,7 @@ impl NetFixApp {
                         .margin(Margin::symmetric(10, 8)),
                 );
                 ui.end_row();
-                ui.label("Hariç tutulanlar");
+                ui.label(ts("Bypass list", "Hariç tutulanlar"));
                 ui.add(
                     egui::TextEdit::singleline(&mut self.proxy_bypass)
                         .hint_text("localhost, 127.0.0.1, *.local")
@@ -512,14 +586,17 @@ impl NetFixApp {
                 );
                 ui.end_row();
             });
-            ui.label(RichText::new("Hariç tutulan adresler virgülle ayrılır; bunlara proxy kullanılmadan bağlanılır.").size(12.5).color(p.weak));
+            ui.label(RichText::new(ts(
+                "Separate addresses with commas; they are reached without the proxy.",
+                "Hariç tutulan adresler virgülle ayrılır; bunlara proxy kullanılmadan bağlanılır.",
+            )).size(12.5).color(p.weak));
 
             if let Some(e) = &self.proxy_error {
                 ui.label(RichText::new(format!("✖ {e}")).color(p.danger));
             }
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                if ui.add_enabled(idle, theme::primary_button(&p, "  Proxy'yi Etkinleştir  ")).clicked() {
+                if ui.add_enabled(idle, theme::primary_button(&p, ts("  Enable Proxy  ", "  Proxy'yi Etkinleştir  "))).clicked() {
                     match self.validate_proxy() {
                         Ok(cfg) => {
                             self.proxy_error = None;
@@ -528,7 +605,7 @@ impl NetFixApp {
                         Err(e) => self.proxy_error = Some(e),
                     }
                 }
-                if ui.add_enabled(idle, theme::danger_button(&p, "  Proxy'yi Kaldır  ")).clicked() {
+                if ui.add_enabled(idle, theme::danger_button(&p, ts("  Remove Proxy  ", "  Proxy'yi Kaldır  "))).clicked() {
                     self.proxy_error = None;
                     self.start(Action::ClearProxy, ui.ctx());
                 }
@@ -537,11 +614,20 @@ impl NetFixApp {
         ui.add_space(4.0);
 
         let note = if cfg!(windows) {
-            "Windows: Kullanıcı proxy'si (WinINet) ve WinHTTP birlikte ayarlanır. Açık tarayıcılar yeni ayarı yeniden başlatıldığında alır."
+            ts(
+                "Windows: sets both the user proxy (WinINet) and WinHTTP. Open browsers pick up the change after a restart.",
+                "Windows: Kullanıcı proxy'si (WinINet) ve WinHTTP birlikte ayarlanır. Açık tarayıcılar yeni ayarı yeniden başlatıldığında alır.",
+            )
         } else if cfg!(target_os = "macos") {
-            "macOS: Tüm etkin ağ servislerinde web (HTTP) ve güvenli web (HTTPS) proxy ayarlanır."
+            ts(
+                "macOS: sets the web (HTTP) and secure web (HTTPS) proxy on all active network services.",
+                "macOS: Tüm etkin ağ servislerinde web (HTTP) ve güvenli web (HTTPS) proxy ayarlanır.",
+            )
         } else {
-            "Linux: GNOME masaüstü proxy'si ve /etc/profile.d ortam değişkenleri ayarlanır. Yeni açılan terminaller ayarı kullanır."
+            ts(
+                "Linux: sets the GNOME desktop proxy and /etc/profile.d environment variables. New terminals use the setting.",
+                "Linux: GNOME masaüstü proxy'si ve /etc/profile.d ortam değişkenleri ayarlanır. Yeni açılan terminaller ayarı kullanır.",
+            )
         };
         egui::Frame::new()
             .fill(p.accent_soft)
@@ -557,22 +643,25 @@ impl NetFixApp {
         let p = self.pal();
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
-                ui.label(RichText::new("İşlem Günlüğü").heading().family(crate::fonts::semibold()));
-                ui.label(RichText::new("Bu oturumda yapılan işlemler ve sistem komutlarının çıktısı.").color(p.weak));
+                ui.label(RichText::new(ts("Activity Log", "İşlem Günlüğü")).heading().family(crate::fonts::semibold()));
+                ui.label(RichText::new(ts(
+                    "Actions run in this session and the output of the system commands.",
+                    "Bu oturumda yapılan işlemler ve sistem komutlarının çıktısı.",
+                )).color(p.weak));
             });
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.add_enabled(!self.log.is_empty(), theme::secondary_button(&p, "Temizle")).clicked() {
+                if ui.add_enabled(!self.log.is_empty(), theme::secondary_button(&p, ts("Clear", "Temizle"))).clicked() {
                     self.log.clear();
                 }
-                if ui.add_enabled(!self.log.is_empty(), theme::secondary_button(&p, "📋  Kopyala")).clicked() {
+                if ui.add_enabled(!self.log.is_empty(), theme::secondary_button(&p, ts("📋  Copy", "📋  Kopyala"))).clicked() {
                     let text = self
                         .log
                         .iter()
-                        .map(|e| format!("[{}] {} — {}\n{}", e.time, if e.ok { "OK" } else { "HATA" }, e.title, e.detail))
+                        .map(|e| format!("[{}] {} — {}\n{}", e.time, if e.ok { "OK" } else { ts("ERROR", "HATA") }, e.title, e.detail))
                         .collect::<Vec<_>>()
                         .join("\n\n");
                     ui.ctx().copy_text(text);
-                    self.toast = Some(Toast { ok: true, text: "Günlük panoya kopyalandı.".into(), since: Instant::now() });
+                    self.toast = Some(Toast { ok: true, text: ts("Log copied to clipboard.", "Günlük panoya kopyalandı.").into(), since: Instant::now() });
                 }
             });
         });
@@ -583,7 +672,7 @@ impl NetFixApp {
                 ui.vertical_centered(|ui| {
                     ui.add_space(20.0);
                     ui.label(RichText::new("📋").size(34.0).color(p.weak));
-                    ui.label(RichText::new("Henüz işlem yapılmadı.").color(p.weak));
+                    ui.label(RichText::new(ts("No actions yet.", "Henüz işlem yapılmadı.")).color(p.weak));
                     ui.add_space(20.0);
                 });
             });
@@ -682,25 +771,26 @@ impl eframe::App for LockedApp {
                     theme::card(ui, &p, |ui| {
                         ui.vertical_centered(|ui| {
                             ui.label(RichText::new("🔒").size(40.0));
-                            ui.label(RichText::new("Yönetici yetkisi gerekli").size(21.0).family(crate::fonts::semibold()));
+                            ui.label(RichText::new(ts("Administrator rights required", "Yönetici yetkisi gerekli")).size(21.0).family(crate::fonts::semibold()));
                             ui.add_space(4.0);
                             ui.label(
-                                RichText::new(
+                                RichText::new(ts(
+                                    "NetFix changes DNS, IP and proxy settings, so it must run with administrator rights.",
                                     "NetFix DNS, IP ve proxy ayarlarını değiştirdiği için yönetici yetkisiyle çalışmalıdır.",
-                                )
+                                ))
                                 .color(p.weak),
                             );
                             ui.add_space(6.0);
                             ui.label(RichText::new(&self.reason).color(p.danger).size(13.0));
                             ui.add_space(12.0);
                             if ui
-                                .add(theme::primary_button(&p, "  Yönetici olarak yeniden başlat  "))
+                                .add(theme::primary_button(&p, ts("  Restart as administrator  ", "  Yönetici olarak yeniden başlat  ")))
                                 .clicked()
                             {
                                 self.retry.store(true, std::sync::atomic::Ordering::SeqCst);
                                 ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                             }
-                            if ui.add(theme::secondary_button(&p, "Çıkış")).clicked() {
+                            if ui.add(theme::secondary_button(&p, ts("Exit", "Çıkış"))).clicked() {
                                 ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                             }
                         });

@@ -10,6 +10,16 @@ pub fn is_elevated() -> bool {
     crate::platform::is_elevated()
 }
 
+/// Arguments passed to the elevated instance: the loop guard and the
+/// current language (the elevated user may not share our saved settings).
+fn relaunch_args() -> Vec<String> {
+    vec![
+        ELEVATED_FLAG.to_string(),
+        crate::i18n::LANG_FLAG.to_string(),
+        crate::i18n::lang().code().to_string(),
+    ]
+}
+
 /// True if this process was started by [`relaunch_elevated`].
 pub fn was_relaunched() -> bool {
     std::env::args().any(|a| a == ELEVATED_FLAG)
@@ -27,9 +37,15 @@ pub fn relaunch_elevated() -> Result<()> {
 /// Hint shown to the user on how to run with elevated rights.
 pub fn how_to_elevate() -> &'static str {
     if cfg!(windows) {
-        "Uygulamaya sağ tıklayıp \"Yönetici olarak çalıştır\" seçin veya terminali yönetici olarak açın."
+        crate::ts(
+            "Right-click the app and choose \"Run as administrator\", or open the terminal as administrator.",
+            "Uygulamaya sağ tıklayıp \"Yönetici olarak çalıştır\" seçin veya terminali yönetici olarak açın.",
+        )
     } else {
-        "Komutu sudo ile çalıştırın, ör. `sudo netfix flush`."
+        crate::ts(
+            "Run the command with sudo, e.g. `sudo netfix flush`.",
+            "Komutu sudo ile çalıştırın, ör. `sudo netfix flush`.",
+        )
     }
 }
 
@@ -61,7 +77,7 @@ mod imp {
         let exe = std::env::current_exe()?;
         let verb = wide("runas");
         let file = wide(&exe);
-        let params = wide(super::ELEVATED_FLAG);
+        let params = wide(super::relaunch_args().join(" "));
         // SAFETY: all strings are NUL-terminated UTF-16 buffers that outlive the call.
         let code = unsafe {
             ShellExecuteW(
@@ -77,8 +93,8 @@ mod imp {
         // declined yields SE_ERR_ACCESSDENIED (5).
         match code {
             c if c > 32 => Ok(()),
-            5 => bail!("Yönetici izni verilmedi (UAC penceresi reddedildi)."),
-            c => bail!("Yönetici olarak yeniden başlatılamadı (ShellExecute hata kodu {c})."),
+            5 => bail!("{}", t!("Administrator permission was not granted (UAC prompt declined).", "Yönetici izni verilmedi (UAC penceresi reddedildi).")),
+            c => bail!("{}", t!("Could not restart as administrator (ShellExecute error code {c}).", "Yönetici olarak yeniden başlatılamadı (ShellExecute hata kodu {c}).")),
         }
     }
 }
@@ -94,12 +110,12 @@ mod imp {
         // dialog is accepted; the GUI keeps running as root.
         let script = format!(
             "do shell script quoted form of \"{exe}\" & \" {} > /dev/null 2>&1 &\" with administrator privileges",
-            super::ELEVATED_FLAG
+            super::relaunch_args().join(" ")
         );
         match crate::cmd::run("osascript", &["-e", &script]) {
             Ok(_) => Ok(()),
-            Err(e) if e.to_string().contains("-128") => bail!("Yönetici izni verilmedi (parola penceresi iptal edildi)."),
-            Err(e) => Err(e.context("Yönetici olarak yeniden başlatılamadı")),
+            Err(e) if e.to_string().contains("-128") => bail!("{}", t!("Administrator permission was not granted (password prompt cancelled).", "Yönetici izni verilmedi (parola penceresi iptal edildi).")),
+            Err(e) => Err(e.context(t!("Could not restart as administrator", "Yönetici olarak yeniden başlatılamadı"))),
         }
     }
 }
@@ -111,7 +127,7 @@ mod imp {
 
     pub fn relaunch() -> Result<()> {
         if !crate::cmd::exists("pkexec") {
-            bail!("pkexec bulunamadı. Uygulamayı `sudo -E netfix-gui` ile başlatın.");
+            bail!("{}", t!("pkexec not found. Start the app with `sudo -E netfix-gui`.", "pkexec bulunamadı. Uygulamayı `sudo -E netfix-gui` ile başlatın."));
         }
         let exe = std::env::current_exe()?;
         let mut cmd = Command::new("pkexec");
@@ -136,12 +152,12 @@ mod imp {
                 }
             }
         }
-        cmd.arg(exe).arg(super::ELEVATED_FLAG);
+        cmd.arg(exe).args(super::relaunch_args());
         // pkexec waits for the elevated GUI to exit; this process has no
         // window yet, so waiting is invisible to the user.
-        let status = cmd.status().context("pkexec çalıştırılamadı")?;
+        let status = cmd.status().with_context(|| t!("Could not run pkexec", "pkexec çalıştırılamadı"))?;
         match status.code() {
-            Some(126) | Some(127) => bail!("Yönetici izni verilmedi (kimlik doğrulama iptal edildi veya reddedildi)."),
+            Some(126) | Some(127) => bail!("{}", t!("Administrator permission was not granted (authentication cancelled or denied).", "Yönetici izni verilmedi (kimlik doğrulama iptal edildi veya reddedildi).")),
             _ => Ok(()),
         }
     }

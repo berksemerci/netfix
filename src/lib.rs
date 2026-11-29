@@ -1,11 +1,16 @@
 //! netfix core: platform network operations shared by the CLI and the GUI.
 
+// Declared first so the `t!` macro is available in the modules below.
+#[macro_use]
+pub mod i18n;
+
 pub mod actions;
 pub mod cmd;
 pub mod elevate;
 pub mod platform;
 
 pub use actions::Action;
+pub use i18n::{ts, Lang};
 
 /// Proxy settings passed to the platform layer.
 #[derive(Debug, Clone, PartialEq, Eq)]

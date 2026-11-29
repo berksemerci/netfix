@@ -33,7 +33,7 @@ fn try_run(log: &mut Vec<String>, program: &str, args: &[&str]) -> bool {
 }
 
 pub fn flush_dns() -> Result<String> {
-    let mut log = vec!["DNS önbelleği temizleniyor...".to_string()];
+    let mut log = vec![t!("Flushing DNS cache...", "DNS önbelleği temizleniyor...")];
     let mut done = false;
 
     if exists("resolvectl") && try_run(&mut log, "resolvectl", &["flush-caches"]) {
@@ -49,15 +49,20 @@ pub fn flush_dns() -> Result<String> {
         }
     }
     if exists("systemctl") && run("systemctl", &["is-active", "--quiet", "dnsmasq"]).is_ok() {
-        log.push(format!("dnsmasq yeniden başlatılıyor: {}", run_lenient("systemctl", &["restart", "dnsmasq"])));
+        log.push(t!(
+            "Restarting dnsmasq: {}",
+            "dnsmasq yeniden başlatılıyor: {}",
+            run_lenient("systemctl", &["restart", "dnsmasq"])
+        ));
         done = true;
     }
     if !done {
-        log.push(
+        log.push(t!(
+            "No local DNS cache found (systemd-resolved/nscd/dnsmasq missing or not running). \
+             Many distributions have no local cache; nothing to flush.",
             "Yerel bir DNS önbelleği bulunamadı (systemd-resolved/nscd/dnsmasq yok veya çalışmıyor). \
              Birçok dağıtımda yerel önbellek yoktur; temizlenecek bir şey yok."
-                .to_string(),
-        );
+        ));
     }
     Ok(log.join("\n"))
 }
@@ -121,10 +126,10 @@ fn up_devices() -> Vec<String> {
 }
 
 pub fn renew_ip() -> Result<String> {
-    let mut log = vec!["IP adresi yenileniyor (release/renew)...".to_string()];
+    let mut log = vec![t!("Renewing IP address (release/renew)...", "IP adresi yenileniyor (release/renew)...")];
     let conns = nm_active();
     if !conns.is_empty() {
-        log.push("NetworkManager algılandı.".to_string());
+        log.push(t!("NetworkManager detected.", "NetworkManager algılandı."));
         for c in &conns {
             log.push(format!("→ {} ({})", c.name, c.device));
             try_run(&mut log, "nmcli", &["connection", "down", "id", c.name.as_str()]);
@@ -132,7 +137,15 @@ pub fn renew_ip() -> Result<String> {
             if !try_run(&mut log, "nmcli", &["connection", "up", "id", c.name.as_str()])
                 && !try_run(&mut log, "nmcli", &["connection", "up", "id", c.name.as_str()])
             {
-                bail!("'{}' bağlantısı yeniden açılamadı:\n{}", c.name, log.join("\n"));
+                bail!(
+                    "{}",
+                    t!(
+                        "Could not bring connection '{}' back up:\n{}",
+                        "'{}' bağlantısı yeniden açılamadı:\n{}",
+                        c.name,
+                        log.join("\n")
+                    )
+                );
             }
         }
         return Ok(log.join("\n"));
@@ -140,7 +153,7 @@ pub fn renew_ip() -> Result<String> {
 
     let devs = up_devices();
     if devs.is_empty() {
-        bail!("Etkin ağ arayüzü bulunamadı.");
+        bail!("{}", t!("No active network interface found.", "Etkin ağ arayüzü bulunamadı."));
     }
     if exists("dhclient") {
         for d in &devs {
@@ -155,7 +168,13 @@ pub fn renew_ip() -> Result<String> {
             try_run(&mut log, "networkctl", &["renew", d.as_str()]);
         }
     } else {
-        bail!("Desteklenen DHCP aracı bulunamadı (nmcli, dhclient, dhcpcd, networkctl).");
+        bail!(
+            "{}",
+            t!(
+                "No supported DHCP tool found (nmcli, dhclient, dhcpcd, networkctl).",
+                "Desteklenen DHCP aracı bulunamadı (nmcli, dhclient, dhcpcd, networkctl)."
+            )
+        );
     }
     Ok(log.join("\n"))
 }
@@ -168,7 +187,7 @@ fn nm_reapply(log: &mut Vec<String>, c: &NmConn) {
 }
 
 pub fn set_dns(servers: &[&str]) -> Result<String> {
-    let mut log = vec![format!("DNS sunucuları ayarlanıyor: {}", servers.join(", "))];
+    let mut log = vec![t!("Setting DNS servers: {}", "DNS sunucuları ayarlanıyor: {}", servers.join(", "))];
     let joined = servers.join(" ");
     let conns = nm_active();
     if !conns.is_empty() {
@@ -188,7 +207,10 @@ pub fn set_dns(servers: &[&str]) -> Result<String> {
             args.extend_from_slice(servers);
             try_run(&mut log, "resolvectl", &args);
         }
-        log.push("Not: resolvectl ayarı kalıcı değildir; yeniden başlatma/yeniden bağlanmada sıfırlanır.".to_string());
+        log.push(t!(
+            "Note: the resolvectl setting is not persistent; it resets on reboot/reconnect.",
+            "Not: resolvectl ayarı kalıcı değildir; yeniden başlatma/yeniden bağlanmada sıfırlanır."
+        ));
     } else {
         write_resolv_conf(&mut log, servers)?;
     }
@@ -198,25 +220,26 @@ pub fn set_dns(servers: &[&str]) -> Result<String> {
 
 fn write_resolv_conf(log: &mut Vec<String>, servers: &[&str]) -> Result<()> {
     if fs::symlink_metadata(RESOLV).map(|m| m.file_type().is_symlink()).unwrap_or(false) {
-        log.push(format!(
+        log.push(t!(
+            "⚠️  {RESOLV} is a symlink; it may be managed by another service and the change may be overwritten.",
             "⚠️  {RESOLV} bir sembolik bağ; başka bir servis tarafından yönetiliyor olabilir ve değişiklik üzerine yazılabilir."
         ));
     }
     if Path::new(RESOLV).exists() && !Path::new(RESOLV_BAK).exists() {
-        fs::copy(RESOLV, RESOLV_BAK).with_context(|| format!("{RESOLV} yedeklenemedi"))?;
-        log.push(format!("Yedek alındı: {RESOLV_BAK}"));
+        fs::copy(RESOLV, RESOLV_BAK).with_context(|| t!("Could not back up {RESOLV}", "{RESOLV} yedeklenemedi"))?;
+        log.push(t!("Backup saved: {RESOLV_BAK}", "Yedek alındı: {RESOLV_BAK}"));
     }
-    let mut content = String::from("# netfix tarafından oluşturuldu\n");
+    let mut content = String::from("# Generated by netfix\n");
     for s in servers {
         content.push_str(&format!("nameserver {s}\n"));
     }
-    fs::write(RESOLV, content).with_context(|| format!("{RESOLV} yazılamadı (root gerekli)"))?;
-    log.push(format!("{RESOLV} güncellendi."));
+    fs::write(RESOLV, content).with_context(|| t!("Could not write {RESOLV} (root required)", "{RESOLV} yazılamadı (root gerekli)"))?;
+    log.push(t!("{RESOLV} updated.", "{RESOLV} güncellendi."));
     Ok(())
 }
 
 pub fn reset_dns() -> Result<String> {
-    let mut log = vec!["DNS otomatik (DHCP) ayara döndürülüyor...".to_string()];
+    let mut log = vec![t!("Reverting DNS to automatic (DHCP)...", "DNS otomatik (DHCP) ayara döndürülüyor...")];
     let conns = nm_active();
     if !conns.is_empty() {
         for c in &conns {
@@ -234,11 +257,11 @@ pub fn reset_dns() -> Result<String> {
             try_run(&mut log, "resolvectl", &["revert", d.as_str()]);
         }
     } else if Path::new(RESOLV_BAK).exists() {
-        fs::copy(RESOLV_BAK, RESOLV).with_context(|| format!("{RESOLV} geri yüklenemedi (root gerekli)"))?;
+        fs::copy(RESOLV_BAK, RESOLV).with_context(|| t!("Could not restore {RESOLV} (root required)", "{RESOLV} geri yüklenemedi (root gerekli)"))?;
         fs::remove_file(RESOLV_BAK).ok();
-        log.push(format!("{RESOLV} yedekten geri yüklendi."));
+        log.push(t!("{RESOLV} restored from backup.", "{RESOLV} yedekten geri yüklendi."));
     } else {
-        log.push(format!("Yedek ({RESOLV_BAK}) bulunamadı; değişiklik yapılmadı."));
+        log.push(t!("Backup ({RESOLV_BAK}) not found; no changes made.", "Yedek ({RESOLV_BAK}) bulunamadı; değişiklik yapılmadı."));
     }
     log.push(flush_dns()?);
     Ok(log.join("\n"))
@@ -299,14 +322,15 @@ fn gsettings_get(args: &[&str]) -> String {
 
 fn sudo_warning(log: &mut Vec<String>) {
     if is_elevated() && desktop_user().is_none() {
-        log.push(
-            "⚠️  Masaüstü kullanıcısı tespit edilemedi; GNOME ayarı root oturumuna uygulanabilir.".to_string(),
-        );
+        log.push(t!(
+            "⚠️  Could not detect the desktop user; the GNOME setting may be applied to the root session.",
+            "⚠️  Masaüstü kullanıcısı tespit edilemedi; GNOME ayarı root oturumuna uygulanabilir."
+        ));
     }
 }
 
 pub fn set_proxy(p: &crate::ProxyConfig) -> Result<String> {
-    let mut log = vec![format!("Proxy ayarlanıyor: {}:{}", p.host, p.port)];
+    let mut log = vec![t!("Setting proxy: {}:{}", "Proxy ayarlanıyor: {}:{}", p.host, p.port)];
     let host = p.host.replace('\'', "");
     let port = p.port.to_string();
     let bypass = bypass_list(p);
@@ -334,70 +358,102 @@ pub fn set_proxy(p: &crate::ProxyConfig) -> Result<String> {
         let url = format!("http://{host}:{port}");
         let no_proxy = bypass.join(",");
         let script = format!(
-            "# netfix tarafından oluşturuldu\n\
+            "# Generated by netfix\n\
              export http_proxy=\"{url}\"\nexport https_proxy=\"{url}\"\n\
              export HTTP_PROXY=\"{url}\"\nexport HTTPS_PROXY=\"{url}\"\n\
              export no_proxy=\"{no_proxy}\"\nexport NO_PROXY=\"{no_proxy}\"\n"
         );
         match fs::write(PROFILE_PROXY, script) {
             Ok(()) => {
-                log.push(format!("✔ {PROFILE_PROXY} yazıldı."));
-                applied.push("ortam değişkenleri (/etc/profile.d)");
+                log.push(t!("✔ {PROFILE_PROXY} written.", "✔ {PROFILE_PROXY} yazıldı."));
+                applied.push(crate::ts("environment variables (/etc/profile.d)", "ortam değişkenleri (/etc/profile.d)"));
             }
-            Err(e) => log.push(format!("✖ {PROFILE_PROXY} yazılamadı: {e}")),
+            Err(e) => log.push(t!("✖ Could not write {PROFILE_PROXY}: {e}", "✖ {PROFILE_PROXY} yazılamadı: {e}")),
         }
     } else {
-        log.push(format!("{PROFILE_PROXY} atlandı: root yetkisi gerekli (sudo)."));
+        log.push(t!(
+            "{PROFILE_PROXY} skipped: root privileges required (sudo).",
+            "{PROFILE_PROXY} atlandı: root yetkisi gerekli (sudo)."
+        ));
     }
 
     if applied.is_empty() {
-        bail!("Hiçbir proxy yöntemi uygulanamadı:\n{}", log.join("\n"));
+        bail!(
+            "{}",
+            t!(
+                "No proxy method could be applied:\n{}",
+                "Hiçbir proxy yöntemi uygulanamadı:\n{}",
+                log.join("\n")
+            )
+        );
     }
-    log.push(format!("Uygulanan yöntemler: {}", applied.join(", ")));
-    log.push("Yeni açılan kabuk/oturumlar proxy ayarını kullanır.".to_string());
+    log.push(t!("Applied methods: {}", "Uygulanan yöntemler: {}", applied.join(", ")));
+    log.push(t!(
+        "Newly opened shells/sessions will use the proxy setting.",
+        "Yeni açılan kabuk/oturumlar proxy ayarını kullanır."
+    ));
     Ok(log.join("\n"))
 }
 
 pub fn clear_proxy() -> Result<String> {
-    let mut log = vec!["Proxy temizleniyor...".to_string()];
+    let mut log = vec![t!("Clearing proxy...", "Proxy temizleniyor...")];
     if exists("gsettings") {
         sudo_warning(&mut log);
         gsettings(&mut log, &["set", "org.gnome.system.proxy", "mode", "'none'"]);
     }
     if Path::new(PROFILE_PROXY).exists() {
         match fs::remove_file(PROFILE_PROXY) {
-            Ok(()) => log.push(format!("✔ {PROFILE_PROXY} silindi.")),
-            Err(e) => log.push(format!("✖ {PROFILE_PROXY} silinemedi (root gerekli?): {e}")),
+            Ok(()) => log.push(t!("✔ {PROFILE_PROXY} removed.", "✔ {PROFILE_PROXY} silindi.")),
+            Err(e) => log.push(t!(
+                "✖ Could not remove {PROFILE_PROXY} (root required?): {e}",
+                "✖ {PROFILE_PROXY} silinemedi (root gerekli?): {e}"
+            )),
         }
     } else {
-        log.push(format!("{PROFILE_PROXY} mevcut değil."));
+        log.push(t!("{PROFILE_PROXY} does not exist.", "{PROFILE_PROXY} mevcut değil."));
     }
-    log.push("Yeni açılan kabuk/oturumlar değişikliği görür.".to_string());
+    log.push(t!(
+        "Newly opened shells/sessions will see the change.",
+        "Yeni açılan kabuk/oturumlar değişikliği görür."
+    ));
     Ok(log.join("\n"))
 }
 
 pub fn status() -> Result<String> {
     let mut out = Vec::new();
-    out.push(format!("== IPv4 adresleri ==\n{}", run_lenient("ip", &["-4", "-brief", "addr"])));
-    out.push(format!("== Varsayılan rota ==\n{}", run_lenient("ip", &["route", "show", "default"])));
+    out.push(t!(
+        "== IPv4 addresses ==\n{}",
+        "== IPv4 adresleri ==\n{}",
+        run_lenient("ip", &["-4", "-brief", "addr"])
+    ));
+    out.push(t!(
+        "== Default route ==\n{}",
+        "== Varsayılan rota ==\n{}",
+        run_lenient("ip", &["route", "show", "default"])
+    ));
 
     let resolved = if exists("resolvectl") { run("resolvectl", &["status"]).ok() } else { None };
     let dns = match resolved {
         Some(s) => s.lines().take(25).collect::<Vec<_>>().join("\n"),
-        None => fs::read_to_string(RESOLV).unwrap_or_else(|e| format!("{RESOLV} okunamadı: {e}")),
+        None => fs::read_to_string(RESOLV).unwrap_or_else(|e| t!("Could not read {RESOLV}: {e}", "{RESOLV} okunamadı: {e}")),
     };
     out.push(format!("== DNS ==\n{}", dns.trim()));
 
     let mut proxy = Vec::new();
     if exists("gsettings") {
-        proxy.push(format!(
+        proxy.push(t!(
+            "GNOME proxy mode: {}",
             "GNOME proxy modu: {}",
             gsettings_get(&["get", "org.gnome.system.proxy", "mode"])
         ));
     }
     proxy.push(format!(
         "{PROFILE_PROXY}: {}",
-        if Path::new(PROFILE_PROXY).exists() { "mevcut" } else { "yok" }
+        if Path::new(PROFILE_PROXY).exists() {
+            crate::ts("present", "mevcut")
+        } else {
+            crate::ts("absent", "yok")
+        }
     ));
     out.push(format!("== Proxy ==\n{}", proxy.join("\n")));
     Ok(out.join("\n\n"))

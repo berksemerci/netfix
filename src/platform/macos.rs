@@ -14,12 +14,16 @@ pub fn is_elevated() -> bool {
 }
 
 pub fn flush_dns() -> Result<String> {
-    let mut log = String::from("DNS önbelleği temizleniyor...\n");
+    let mut log = t!("Flushing DNS cache...\n", "DNS önbelleği temizleniyor...\n");
     run("dscacheutil", &["-flushcache"])?;
     log.push_str("  ✓ dscacheutil -flushcache\n");
     match run("killall", &["-HUP", "mDNSResponder"]) {
-        Ok(_) => log.push_str("  ✓ mDNSResponder yeniden yüklendi (killall -HUP)"),
-        Err(e) => log.push_str(&format!(
+        Ok(_) => log.push_str(crate::ts(
+            "  ✓ mDNSResponder reloaded (killall -HUP)",
+            "  ✓ mDNSResponder yeniden yüklendi (killall -HUP)",
+        )),
+        Err(e) => log.push_str(&t!(
+            "  ⚠ Could not reload mDNSResponder (root may be required): {e}",
             "  ⚠ mDNSResponder yeniden yüklenemedi (root gerekli olabilir): {e}"
         )),
     }
@@ -37,41 +41,71 @@ pub fn renew_ip() -> Result<String> {
                 let release = run("ipconfig", &["set", dev, "BOOTP"]);
                 let renew = run("ipconfig", &["set", dev, "DHCP"]);
                 match (release, renew) {
-                    (Ok(_), Ok(_)) => log.push_str(&format!(
+                    (Ok(_), Ok(_)) => log.push_str(&t!(
+                        "  ✓ {} ({dev}): lease released and renewed via DHCP\n",
                         "  ✓ {} ({dev}): kira bırakıldı ve DHCP ile yenilendi\n",
                         svc.name
                     )),
                     (r, n) => {
                         if let Err(e) = r.and(n) {
-                            log.push_str(&format!("  ⚠ {} ({dev}): ipconfig başarısız: {e}\n", svc.name));
+                            log.push_str(&t!(
+                                "  ⚠ {} ({dev}): ipconfig failed: {e}\n",
+                                "  ⚠ {} ({dev}): ipconfig başarısız: {e}\n",
+                                svc.name
+                            ));
                         }
                         // Fallback: let networksetup put the service back on DHCP.
                         match run("networksetup", &["-setdhcp", &svc.name]) {
-                            Ok(_) => log.push_str(&format!("  ✓ {}: networksetup -setdhcp uygulandı\n", svc.name)),
-                            Err(e) => log.push_str(&format!("  ✗ {}: DHCP yenilenemedi: {e}\n", svc.name)),
+                            Ok(_) => log.push_str(&t!(
+                                "  ✓ {}: networksetup -setdhcp applied\n",
+                                "  ✓ {}: networksetup -setdhcp uygulandı\n",
+                                svc.name
+                            )),
+                            Err(e) => log.push_str(&t!(
+                                "  ✗ {}: could not renew DHCP: {e}\n",
+                                "  ✗ {}: DHCP yenilenemedi: {e}\n",
+                                svc.name
+                            )),
                         }
                     }
                 }
             }
             None => match run("networksetup", &["-setdhcp", &svc.name]) {
-                Ok(_) => log.push_str(&format!("  ✓ {}: networksetup -setdhcp uygulandı\n", svc.name)),
-                Err(e) => log.push_str(&format!("  ✗ {}: DHCP yenilenemedi: {e}\n", svc.name)),
+                Ok(_) => log.push_str(&t!(
+                    "  ✓ {}: networksetup -setdhcp applied\n",
+                    "  ✓ {}: networksetup -setdhcp uygulandı\n",
+                    svc.name
+                )),
+                Err(e) => log.push_str(&t!(
+                    "  ✗ {}: could not renew DHCP: {e}\n",
+                    "  ✗ {}: DHCP yenilenemedi: {e}\n",
+                    svc.name
+                )),
             },
         }
     }
     for svc in services.iter().filter_map(|s| s.device.as_deref()) {
         let ip = run_lenient("ipconfig", &["getifaddr", svc]);
-        log.push_str(&format!("  {svc} yeni IP: {}\n", if ip.is_empty() { "(henüz yok)" } else { ip.as_str() }));
+        let ip = if ip.is_empty() {
+            crate::ts("(none yet)", "(henüz yok)")
+        } else {
+            ip.as_str()
+        };
+        log.push_str(&t!("  {svc} new IP: {ip}\n", "  {svc} yeni IP: {ip}\n"));
     }
     Ok(log.trim_end().to_string())
 }
 
 pub fn set_dns(servers: &[&str]) -> Result<String> {
     if servers.is_empty() {
-        bail!("DNS sunucu listesi boş");
+        bail!("{}", t!("DNS server list is empty", "DNS sunucu listesi boş"));
     }
     let (services, note) = target_services()?;
-    let mut log = format!("DNS sunucuları ayarlanıyor: {}{note}\n", servers.join(", "));
+    let mut log = t!(
+        "Setting DNS servers: {}{note}\n",
+        "DNS sunucuları ayarlanıyor: {}{note}\n",
+        servers.join(", ")
+    );
     for svc in &services {
         let mut args = vec!["-setdnsservers", svc.name.as_str()];
         args.extend_from_slice(servers);
@@ -84,7 +118,10 @@ pub fn set_dns(servers: &[&str]) -> Result<String> {
 
 pub fn reset_dns() -> Result<String> {
     let (services, note) = target_services()?;
-    let mut log = format!("DNS otomatik (DHCP) ayara döndürülüyor{note}\n");
+    let mut log = t!(
+        "Resetting DNS to automatic (DHCP){note}\n",
+        "DNS otomatik (DHCP) ayara döndürülüyor{note}\n"
+    );
     for svc in &services {
         run("networksetup", &["-setdnsservers", &svc.name, "Empty"])?;
         log.push_str(&format!("  ✓ {}\n", svc.name));
@@ -104,19 +141,31 @@ pub fn set_proxy(p: &crate::ProxyConfig) -> Result<String> {
         .filter(|s| !s.is_empty())
         .collect();
     let (services, note) = target_services()?;
-    let mut log = format!("Proxy ayarlanıyor: {}:{}{note}\n", p.host, port);
+    let mut log = t!(
+        "Setting proxy: {}:{}{note}\n",
+        "Proxy ayarlanıyor: {}:{}{note}\n",
+        p.host,
+        port
+    );
     for svc in &services {
         let n = svc.name.as_str();
         run("networksetup", &["-setwebproxy", n, &p.host, &port])?;
         run("networksetup", &["-setsecurewebproxy", n, &p.host, &port])?;
         run("networksetup", &["-setwebproxystate", n, "on"])?;
         run("networksetup", &["-setsecurewebproxystate", n, "on"])?;
-        log.push_str(&format!("  ✓ {n}: HTTP + HTTPS proxy etkin\n"));
+        log.push_str(&t!(
+            "  ✓ {n}: HTTP + HTTPS proxy enabled\n",
+            "  ✓ {n}: HTTP + HTTPS proxy etkin\n"
+        ));
         if !bypass.is_empty() {
             let mut args = vec!["-setproxybypassdomains", n];
             args.extend_from_slice(&bypass);
             run("networksetup", &args)?;
-            log.push_str(&format!("  ✓ {n}: bypass listesi: {}\n", bypass.join(", ")));
+            log.push_str(&t!(
+                "  ✓ {n}: bypass list: {}\n",
+                "  ✓ {n}: bypass listesi: {}\n",
+                bypass.join(", ")
+            ));
         }
     }
     Ok(log.trim_end().to_string())
@@ -124,16 +173,19 @@ pub fn set_proxy(p: &crate::ProxyConfig) -> Result<String> {
 
 pub fn clear_proxy() -> Result<String> {
     let (services, note) = target_services()?;
-    let mut log = format!("Proxy temizleniyor{note}\n");
+    let mut log = t!("Clearing proxy{note}\n", "Proxy temizleniyor{note}\n");
     for svc in &services {
         let n = svc.name.as_str();
         run("networksetup", &["-setwebproxystate", n, "off"])?;
         run("networksetup", &["-setsecurewebproxystate", n, "off"])?;
         let socks = run_lenient("networksetup", &["-setsocksfirewallproxystate", n, "off"]);
         let bypass = run_lenient("networksetup", &["-setproxybypassdomains", n, "Empty"]);
-        log.push_str(&format!("  ✓ {n}: HTTP/HTTPS/SOCKS proxy kapatıldı\n"));
+        log.push_str(&t!(
+            "  ✓ {n}: HTTP/HTTPS/SOCKS proxy disabled\n",
+            "  ✓ {n}: HTTP/HTTPS/SOCKS proxy kapatıldı\n"
+        ));
         for w in [socks, bypass] {
-            if w.starts_with("(uyarı)") {
+            if crate::cmd::is_lenient_warning(&w) {
                 log.push_str(&format!("    {w}\n"));
             }
         }
@@ -143,12 +195,14 @@ pub fn clear_proxy() -> Result<String> {
 
 pub fn status() -> Result<String> {
     let (services, note) = target_services()?;
-    let mut log = format!("=== Ağ durumu{note} ===\n");
+    let mut log = t!("=== Network status{note} ===\n", "=== Ağ durumu{note} ===\n");
     for svc in &services {
         let n = svc.name.as_str();
         log.push_str(&format!(
             "\n--- {n} ({}) ---\n",
-            svc.device.as_deref().unwrap_or("cihaz yok")
+            svc.device
+                .as_deref()
+                .unwrap_or(crate::ts("no device", "cihaz yok"))
         ));
         log.push_str(&format!("[IP]\n{}\n", run_lenient("networksetup", &["-getinfo", n])));
         log.push_str(&format!("[DNS]\n{}\n", run_lenient("networksetup", &["-getdnsservers", n])));
@@ -156,7 +210,11 @@ pub fn status() -> Result<String> {
     }
     let dns = run_lenient("scutil", &["--dns"]);
     let head: Vec<&str> = dns.lines().take(20).collect();
-    log.push_str(&format!("\n[scutil --dns (ilk 20 satır)]\n{}", head.join("\n")));
+    log.push_str(&t!(
+        "\n[scutil --dns (first 20 lines)]\n{}",
+        "\n[scutil --dns (ilk 20 satır)]\n{}",
+        head.join("\n")
+    ));
     Ok(log)
 }
 
@@ -204,7 +262,13 @@ fn service_devices() -> Vec<(String, Option<String>)> {
 fn target_services() -> Result<(Vec<Service>, String)> {
     let enabled = enabled_services()?;
     if enabled.is_empty() {
-        bail!("Etkin ağ servisi bulunamadı (networksetup -listallnetworkservices)");
+        bail!(
+            "{}",
+            t!(
+                "No enabled network service found (networksetup -listallnetworkservices)",
+                "Etkin ağ servisi bulunamadı (networksetup -listallnetworkservices)"
+            )
+        );
     }
     let devices = service_devices();
     let device_of = |name: &str| {
@@ -223,12 +287,16 @@ fn target_services() -> Result<(Vec<Service>, String)> {
         .collect();
     if !active.is_empty() {
         let names: Vec<&str> = active.iter().map(|s| s.name.as_str()).collect();
-        let note = format!(" [aktif servis: {}]", names.join(", "));
+        let note = t!(" [active service: {}]", " [aktif servis: {}]", names.join(", "));
         return Ok((active, note));
     }
     let all = enabled
         .iter()
         .map(|name| Service { name: name.clone(), device: device_of(name) })
         .collect();
-    Ok((all, " [aktif servis tespit edilemedi, tüm etkin servislere uygulanıyor]".to_string()))
+    let note = t!(
+        " [no active service detected, applying to all enabled services]",
+        " [aktif servis tespit edilemedi, tüm etkin servislere uygulanıyor]"
+    );
+    Ok((all, note))
 }

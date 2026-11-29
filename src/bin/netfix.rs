@@ -1,46 +1,55 @@
 //! netfix command-line interface. Requires administrator/root rights.
 
 use clap::{Parser, Subcommand};
-use netfix::{elevate, Action, DnsProvider, ProxyConfig};
+use netfix::{elevate, i18n, Action, DnsProvider, ProxyConfig};
 
 #[derive(Parser)]
 #[command(
     name = "netfix",
     version,
-    about = "DNS flush, IP yenileme, DNS sağlayıcı ve proxy yönetimi",
-    after_help = "Arayüz için netfix-gui uygulamasını çalıştırın. Tüm komutlar yönetici/root yetkisi ister."
+    about = "Flush DNS, renew your IP, switch DNS providers and manage the system proxy",
+    after_help = "For the graphical app, run netfix-gui. All commands require administrator/root rights.\n\
+                  Output language: --lang en|tr or the NETFIX_LANG environment variable (default: en)."
 )]
 struct Cli {
+    /// Output language: en (English) or tr (Türkçe)
+    #[arg(long, global = true, value_name = "en|tr", value_parser = parse_lang)]
+    lang: Option<i18n::Lang>,
+
     #[command(subcommand)]
     command: Cmd,
 }
 
+fn parse_lang(s: &str) -> Result<i18n::Lang, String> {
+    i18n::Lang::from_code(s).ok_or_else(|| format!("unsupported language '{s}' (use en or tr)"))
+}
+
 #[derive(Subcommand)]
 enum Cmd {
-    /// DNS önbelleğini temizle
+    /// Flush the DNS cache
     Flush,
-    /// IP adresini bırak ve yeniden al (release/renew)
+    /// Release and renew the IP address
     Renew,
-    /// Flush + Renew birlikte
+    /// Flush DNS and renew the IP address
     All,
-    /// DNS sağlayıcısı ayarla
+    /// Switch the DNS provider
     Dns {
         #[arg(value_enum)]
         provider: DnsProvider,
     },
-    /// DNS'i otomatik (DHCP) ayara döndür
+    /// Set DNS back to automatic (DHCP)
     DnsReset,
-    /// Sistem proxy'si ayarla
+    /// Set the system proxy
     ProxySet {
         host: String,
         port: u16,
-        /// Proxy dışı tutulacak adresler (virgülle ayrılmış)
+        /// Addresses that bypass the proxy (comma-separated)
         #[arg(long)]
         bypass: Option<String>,
     },
-    /// Sistem proxy'sini temizle
+    /// Clear the system proxy
     ProxyClear,
-    /// Mevcut ağ durumunu göster
+    /// Show the current network status
     Status,
 }
 
@@ -61,18 +70,29 @@ impl From<Cmd> for Action {
 
 fn main() {
     let cli = Cli::parse();
+    // --lang wins; otherwise NETFIX_LANG / saved preference / English.
+    match cli.lang {
+        Some(l) => i18n::set_lang(l),
+        None => {
+            i18n::init();
+        }
+    }
 
     if !elevate::is_elevated() {
-        eprintln!("❌ netfix yönetici yetkisi gerektirir.\n   {}", elevate::how_to_elevate());
+        eprintln!(
+            "❌ {}\n   {}",
+            netfix::ts("netfix requires administrator rights.", "netfix yönetici yetkisi gerektirir."),
+            elevate::how_to_elevate()
+        );
         std::process::exit(2);
     }
 
     let action: Action = cli.command.into();
     println!("→ {}...", action.title());
     match action.run() {
-        Ok(out) => println!("{out}\n✅ Tamamlandı."),
+        Ok(out) => println!("{out}\n✅ {}", netfix::ts("Done.", "Tamamlandı.")),
         Err(e) => {
-            eprintln!("\n❌ Hata: {e:#}");
+            eprintln!("\n❌ {}: {e:#}", netfix::ts("Error", "Hata"));
             std::process::exit(1);
         }
     }

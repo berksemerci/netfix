@@ -25,6 +25,7 @@ fn native_options() -> eframe::NativeOptions {
 }
 
 fn main() -> eframe::Result {
+    netfix::i18n::init();
     let mut reason: Option<String> = None;
 
     // Debug builds only: preview the UI without elevation (operations will fail).
@@ -49,7 +50,7 @@ fn main() -> eframe::Result {
         }
         let why = reason
             .take()
-            .unwrap_or_else(|| "Yetki yükseltme başarısız oldu.".to_string());
+            .unwrap_or_else(|| netfix::ts("Elevation failed.", "Yetki yükseltme başarısız oldu.").to_string());
 
         let retry = Arc::new(AtomicBool::new(false));
         let retry_flag = retry.clone();

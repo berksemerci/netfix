@@ -17,17 +17,17 @@ pub enum Action {
 }
 
 impl Action {
-    /// Short Turkish title for logs and UI.
+    /// Short title for logs and UI, in the current language.
     pub fn title(&self) -> String {
         match self {
-            Action::QuickFix => "Hızlı onarım (DNS temizle + IP yenile)".into(),
-            Action::FlushDns => "DNS önbelleği temizleme".into(),
-            Action::RenewIp => "IP adresi yenileme".into(),
-            Action::SetDns(p) => format!("{} etkinleştirme", p.name()),
-            Action::ResetDns => "DNS'i otomatik (DHCP) yapma".into(),
-            Action::SetProxy(p) => format!("Proxy ayarlama ({}:{})", p.host, p.port),
-            Action::ClearProxy => "Proxy temizleme".into(),
-            Action::Status => "Ağ durumu".into(),
+            Action::QuickFix => t!("Quick fix (flush DNS + renew IP)", "Hızlı onarım (DNS temizle + IP yenile)"),
+            Action::FlushDns => t!("Flush DNS cache", "DNS önbelleği temizleme"),
+            Action::RenewIp => t!("Renew IP address", "IP adresi yenileme"),
+            Action::SetDns(p) => t!("Switch to {}", "{} etkinleştirme", p.name()),
+            Action::ResetDns => t!("Set DNS to automatic (DHCP)", "DNS'i otomatik (DHCP) yapma"),
+            Action::SetProxy(p) => t!("Set proxy ({}:{})", "Proxy ayarlama ({}:{})", p.host, p.port),
+            Action::ClearProxy => t!("Clear proxy", "Proxy temizleme"),
+            Action::Status => t!("Network status", "Ağ durumu"),
         }
     }
 

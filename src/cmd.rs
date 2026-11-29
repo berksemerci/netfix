@@ -24,7 +24,7 @@ pub fn run(program: &str, args: &[&str]) -> Result<String> {
     let output = command(program)
         .args(args)
         .output()
-        .with_context(|| format!("'{program}' çalıştırılamadı (komut bulunamadı mı?)"))?;
+        .with_context(|| t!("Could not run '{program}' (command not found?)", "'{program}' çalıştırılamadı (komut bulunamadı mı?)"))?;
 
     let mut text = decode(&output.stdout);
     let err = decode(&output.stderr);
@@ -106,8 +106,13 @@ mod oem {
 pub fn run_lenient(program: &str, args: &[&str]) -> String {
     match run(program, args) {
         Ok(s) => s,
-        Err(e) => format!("(uyarı) {e}"),
+        Err(e) => t!("(warning) {e}", "(uyarı) {e}"),
     }
+}
+
+/// True if `text` is a warning produced by [`run_lenient`] (in any language).
+pub fn is_lenient_warning(text: &str) -> bool {
+    text.starts_with("(warning)") || text.starts_with("(uyarı)")
 }
 
 /// True if `program` can be found on PATH.

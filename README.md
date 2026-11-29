@@ -1,84 +1,110 @@
 # NetFix
 
-Windows, macOS ve Linux üzerinde çalışan, Rust ile yazılmış ağ bakım aracı: DNS önbelleği temizleme, IP release/renew, Google DNS / OpenDNS geçişi ve sistem proxy yönetimi.
+A cross-platform network repair tool for Windows, macOS and Linux, written in Rust. It can:
 
-İki program üretir:
+- flush the DNS cache;
+- release and renew the IP address;
+- switch to Google DNS or OpenDNS;
+- set or clear the system proxy.
 
-| Program | Açıklama |
+It ships two programs:
+
+| Program | Description |
 |---|---|
-| `netfix-gui` | Modern masaüstü arayüzü (egui). Varsayılan program. |
-| `netfix` | Komut satırı aracı, betikler için. |
+| `netfix-gui` | Modern desktop app (egui). The default program. |
+| `netfix` | Command-line tool for scripting. |
 
-## İndirme ve kurulum
+The interface is in **English** by default and can be switched to **Turkish** (Türkçe) at any time.
 
-Hazır paketler [Releases](https://github.com/berksemerci/netfix/releases/latest) sayfasındadır:
+## Download and install
 
-| Sistem | Dosya | Çalıştırma |
+Prebuilt packages are on the [Releases](https://github.com/berksemerci/netfix/releases/latest) page:
+
+| System | File | How to run |
 |---|---|---|
-| Windows 10/11 (x64) | `netfix-<sürüm>-windows-x86_64.zip` | Zip'i açın, `netfix-gui.exe`'ye çift tıklayın (UAC onayı istenir). |
-| macOS 11+ (Apple Silicon ve Intel) | `netfix-<sürüm>-macos-universal.zip` | Zip'i açın, `NetFix.app`'e çift tıklayın (yönetici parolası istenir). |
-| Linux x64 (glibc 2.35+) | `netfix-<sürüm>-linux-x86_64.tar.gz` | `tar xzf` ile açın, `./netfix-gui` çalıştırın (`pkexec` ile yetki istenir). |
+| Windows 10/11 (x64) | `netfix-<version>-windows-x86_64.zip` | Extract the zip and double-click `netfix-gui.exe`. A UAC prompt appears. |
+| macOS 11+ (Apple Silicon and Intel) | `netfix-<version>-macos-universal.zip` | Extract the zip and double-click `NetFix.app`. You are asked for an administrator password. |
+| Linux x64 (glibc 2.35+) | `netfix-<version>-linux-x86_64.tar.gz` | Extract it with `tar xzf` and run `./netfix-gui`. Elevation goes through `pkexec`. |
 
-Uygulama imzalı olmadığı için ilk açılışta uyarı görülebilir:
+The builds are not code-signed, so you may see a warning the first time you open them:
 
-- **Windows:** SmartScreen uyarısında "Ek bilgi" → "Yine de çalıştır" seçin.
-- **macOS:** `NetFix.app` üzerinde sağ tık → "Aç" seçin veya şu komutu çalıştırın:
+- **Windows:** in the SmartScreen dialog, choose "More info" → "Run anyway".
+- **macOS:** right-click `NetFix.app` and choose "Open", or run:
 
   ```sh
   xattr -dr com.apple.quarantine NetFix.app
   ```
 
-## Yönetici yetkisi zorunludur
+## Administrator rights are required
 
-NetFix sistem ağ ayarlarını değiştirdiği için **her zaman** yönetici/root yetkisiyle çalışır:
+NetFix changes system network settings, so it **always** runs with administrator/root rights.
 
-- **Arayüz:** Yetkisiz başlatılırsa kendini otomatik olarak yetkili şekilde yeniden başlatır.
-  - Windows'ta UAC onayı ister.
-  - macOS'ta yönetici parolası penceresi açılır.
-  - Linux'ta `pkexec` ile yetki ister.
-  - İzin verilmezse "Yönetici yetkisi gerekli" ekranı ve "Yönetici olarak yeniden başlat" düğmesi gösterilir.
-- **Komut satırı:** Yetkisiz çalıştırılırsa hata verip çıkar (çıkış kodu 2).
-  - Windows'ta terminali "Yönetici olarak çalıştır" ile açın.
-  - macOS/Linux'ta `sudo netfix ...` kullanın.
+**Desktop app:** when started without those rights, it relaunches itself elevated:
 
-## Arayüz
+- Windows shows a UAC prompt.
+- macOS asks for an administrator password.
+- Linux asks through `pkexec`.
 
-- **Genel Bakış:**
-  - Tek tıkla *Hızlı Onarım* (DNS temizle + IP yenile).
-  - Ayrı DNS önbelleği temizleme ve IP yenileme düğmeleri.
-  - Canlı ağ durumu: arayüzler, IP, ağ geçidi, DNS ve proxy.
-- **DNS Sunucusu:** Otomatik (DHCP) / Google DNS / OpenDNS seçimi.
-- **Proxy:** Sunucu, port ve hariç tutulan adresler. Giriş doğrulaması yapılır. Etkinleştir ve kaldır düğmeleri vardır.
-- **İşlem Günlüğü:** Her işlemin sistem komutu çıktısı. Panoya kopyalanabilir.
-- **Tema:** Açık/koyu tema. İşlemler arka planda çalışır, arayüz donmaz.
+If you decline, NetFix shows an "Administrator rights required" screen with a button to try again.
 
-## Komut satırı
+**Command line:** it exits with an error (exit code 2) when not elevated.
 
-| Komut | Açıklama |
+- Windows: open the terminal with "Run as administrator".
+- macOS/Linux: use `sudo netfix ...`.
+
+## Desktop app
+
+- **Overview**
+  - *Quick Fix*: flushes DNS and renews the IP with one click.
+  - Separate buttons for each of those two steps.
+  - Live network status: interfaces, IP, gateway, DNS and proxy.
+- **DNS Server:** choose Automatic (DHCP), Google DNS or OpenDNS.
+- **Proxy**
+  - Enter a server, a port and a bypass list.
+  - Input is validated before anything is changed.
+  - Enable and Remove buttons.
+- **Activity Log:** the output of every system command, with a button to copy it to the clipboard.
+- **Language:** EN / TR switch in the sidebar. The choice is remembered.
+- **Theme:** light and dark themes.
+
+Operations run in the background, so the window never freezes. Native system fonts are used: Segoe UI on Windows, San Francisco on macOS, and the fontconfig defaults on Linux.
+
+## Command line
+
+| Command | Description |
 |---|---|
-| `netfix flush` | DNS önbelleğini temizler |
-| `netfix renew` | IP adresini bırakır ve yeniden alır |
-| `netfix all` | Flush + Renew |
-| `netfix dns google` / `netfix dns opendns` | DNS sağlayıcısını ayarlar |
-| `netfix dns-reset` | DNS'i otomatik (DHCP) yapar |
-| `netfix proxy-set <host> <port> [--bypass "localhost,127.0.0.1"]` | Proxy ayarlar |
-| `netfix proxy-clear` | Proxy'yi kaldırır |
-| `netfix status` | Ağ durumunu gösterir |
+| `netfix flush` | Flush the DNS cache |
+| `netfix renew` | Release and renew the IP address |
+| `netfix all` | Flush + renew |
+| `netfix dns google` / `netfix dns opendns` | Switch the DNS provider |
+| `netfix dns-reset` | Set DNS back to automatic (DHCP) |
+| `netfix proxy-set <host> <port> [--bypass "localhost,127.0.0.1"]` | Set the system proxy |
+| `netfix proxy-clear` | Clear the system proxy |
+| `netfix status` | Show the network status |
 
-## Platform detayları
+## Language
 
-| İşlem | Windows | macOS | Linux |
+English is the default. NetFix chooses the language in this order, first match wins:
+
+1. The `--lang en|tr` option, for example `netfix status --lang tr`.
+2. The `NETFIX_LANG=en|tr` environment variable.
+3. The choice made with the EN / TR switch in the app. It is saved under `%APPDATA%\netfix` on Windows, `~/Library/Application Support/netfix` on macOS, and `~/.config/netfix` on Linux.
+4. English.
+
+## How it works on each platform
+
+| Action | Windows | macOS | Linux |
 |---|---|---|---|
 | DNS flush | `ipconfig /flushdns` | `dscacheutil` + `mDNSResponder` | `resolvectl` / nscd / dnsmasq |
 | IP renew | `ipconfig /release` + `/renew` | `ipconfig set <dev> DHCP` | `nmcli` / `dhclient` / `dhcpcd` / `networkctl` |
-| DNS ayarı | `netsh interface ipv4` | `networksetup -setdnsservers` | `nmcli` / `resolvectl` / `resolv.conf` |
-| Proxy | Registry (WinINet) + `netsh winhttp` | `networksetup` web/secure proxy | `gsettings` (masaüstü kullanıcısı adına) + `/etc/profile.d/netfix-proxy.sh` |
+| DNS servers | `netsh interface ipv4` | `networksetup -setdnsservers` | `nmcli` / `resolvectl` / `resolv.conf` |
+| Proxy | Registry (WinINet) + `netsh winhttp` | `networksetup` web/secure proxy | `gsettings` (for the desktop user) + `/etc/profile.d/netfix-proxy.sh` |
 
-## Derleme
+## Building from source
 
-[Rust](https://rustup.rs) gerekir. Her platformu kendi üzerinde derleyin.
+You need [Rust](https://rustup.rs). Build each platform on that platform.
 
-**Linux** (X11/Wayland geliştirme paketleri gerekebilir):
+**Linux** (X11/Wayland development packages may be needed):
 
 ```sh
 cargo build --release
@@ -90,32 +116,34 @@ cargo build --release
 cargo build --release
 ```
 
-**Windows:** MSVC araç zinciri kuruluysa `cargo build --release` yeterlidir. GNU araç zinciriyle derlemek için:
+**Windows:** with the MSVC toolchain, `cargo build --release` is enough. To build with the GNU toolchain instead:
 
-1. MinGW'yi kurun:
+1. Install MinGW:
 
    ```powershell
    winget install --id BrechtSanders.WinLibs.POSIX.MSVCRT --exact
    ```
 
-2. Derleyin:
+2. Build:
 
    ```powershell
    .\build.ps1
    ```
 
-`build.ps1`, MinGW'nin `dlltool`/`as` araçlarını PATH'e ekleyip release derlemesi yapar.
+`build.ps1` puts MinGW's `dlltool`/`as` on the PATH and builds in release mode.
 
-Çıktılar: `target/release/netfix-gui(.exe)` ve `target/release/netfix(.exe)`.
+The output is `target/release/netfix-gui(.exe)` and `target/release/netfix(.exe)`.
 
-### Geliştirici notları
+GitHub Actions ([`.github/workflows/build.yml`](.github/workflows/build.yml)) builds all three platforms on every push. Pushing a `v*` tag publishes the packages as a GitHub release.
 
-Aşağıdaki ortam değişkenleri yalnızca **debug** derlemesinde etkilidir; release derlemesinde yok sayılır:
+### Developer notes
 
-- `NETFIX_DEV_PREVIEW=1`: Arayüzü yetki yükseltmeden açar. İşlemler başarısız olur.
-- `NETFIX_DEV_PAGE=dns|proxy|log`: Arayüzü belirtilen sayfada açar.
+These environment variables only work in **debug** builds; release builds ignore them:
 
-Diğer platformların kodunu Windows'tan tip kontrolü için:
+- `NETFIX_DEV_PREVIEW=1` opens the UI without elevating. Operations will fail.
+- `NETFIX_DEV_PAGE=dns|proxy|log` opens that page first.
+
+To type-check the other platforms from Windows:
 
 ```sh
 rustup target add x86_64-unknown-linux-gnu x86_64-apple-darwin
