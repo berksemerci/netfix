@@ -300,3 +300,96 @@ fn target_services() -> Result<(Vec<Service>, String)> {
     );
     Ok((all, note))
 }
+
+// ------------------------------------------------------------------ Wi-Fi
+
+/// Legacy scanner; removed in macOS 14.4 but still useful on older systems.
+const AIRPORT: &str = "/System/Library/PrivateFrameworks/Apple80211.framework/Versions/Current/Resources/airport";
+
+fn wifi_off_error() -> anyhow::Error {
+    anyhow::anyhow!(
+        "{}",
+        crate::ts(
+            "Wi-Fi is turned off. Turn it on and scan again.",
+            "Wi-Fi kapalı. Açıp yeniden tarayın."
+        )
+    )
+}
+
+/// Scans nearby Wi-Fi networks. `Ok(None)` = no usable Wi-Fi adapter.
+///
+/// Uses `system_profiler SPAirPortDataType -json` and falls back to the
+/// legacy `airport -s` when that yields no networks.
+pub fn wifi_scan() -> Result<Option<crate::wifi::WifiScan>> {
+    use crate::wifi::parse_macos::{self as p, ProfilerResult};
+    use crate::wifi::WifiScan;
+
+    let profiler = run("system_profiler", &["SPAirPortDataType", "-json"])
+        .ok()
+        .and_then(|out| p::parse_system_profiler(&out));
+    let scan = match profiler {
+        Some(ProfilerResult::PoweredOff { .. }) => return Err(wifi_off_error()),
+        Some(ProfilerResult::Scan(s)) if !s.networks.is_empty() => return Ok(Some(s)),
+        Some(ProfilerResult::Scan(s)) => Some(s),
+        Some(ProfilerResult::NoInterface) | None => None,
+    };
+
+    // Device name: from system_profiler, else from the hardware port list.
+    let device = scan
+        .as_ref()
+        .and_then(|s| s.interface.clone())
+        .or_else(|| p::parse_wifi_device(&run_lenient("networksetup", &["-listallhardwareports"])));
+    let Some(device) = device else {
+        return Ok(None);
+    };
+    if p::parse_airport_power(&run_lenient("networksetup", &["-getairportpower", &device])) == Some(false) {
+        return Err(wifi_off_error());
+    }
+
+    if std::path::Path::new(AIRPORT).exists() {
+        if let Ok(out) = run(AIRPORT, &["-s"]) {
+            let mut networks = p::parse_airport_scan(&out);
+            if !networks.is_empty() {
+                if let Some((ssid, ch)) = run(AIRPORT, &["-I"]).ok().and_then(|i| p::parse_airport_info(&i)) {
+                    p::mark_connected(&mut networks, &ssid, ch);
+                }
+                return Ok(Some(WifiScan { interface: Some(device), networks }));
+            }
+        }
+    }
+
+    // Adapter present and on, but nothing visible.
+    Ok(Some(scan.unwrap_or(WifiScan { interface: Some(device), networks: Vec::new() })))
+}
+
+// --------------------------------------------------------------- open URL
+
+/// Opens `url` in the console user's session (as that user) when running as
+/// root, so the browser doesn't run with root rights.
+pub fn open_url(url: &str) -> Result<()> {
+    use std::process::Stdio;
+    if is_elevated() {
+        if let Ok(uid) = run("stat", &["-f", "%u", "/dev/console"]) {
+            let uid = uid.trim().to_string();
+            if !uid.is_empty() && uid != "0" {
+                let as_user = format!("#{uid}");
+                let launched = crate::cmd::command("launchctl")
+                    .args(["asuser", uid.as_str(), "sudo", "-u", as_user.as_str(), "open", url])
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .spawn()
+                    .is_ok();
+                if launched {
+                    return Ok(());
+                }
+            }
+        }
+    }
+    crate::cmd::command("open")
+        .arg(url)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| anyhow::anyhow!(t!("Could not open the browser: {e}", "Tarayıcı açılamadı: {e}")))
+}

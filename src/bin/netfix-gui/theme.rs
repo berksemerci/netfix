@@ -1,9 +1,13 @@
 //! Colors, styling and small reusable widgets for the netfix GUI.
 
 use eframe::egui::{
-    self, Align2, Button, Color32, CornerRadius, FontFamily, FontId, Frame, Margin, Response,
-    RichText, Sense, Shadow, Stroke, TextStyle, Ui, Vec2, Visuals,
+    self,
+    text::{LayoutJob, TextWrapping},
+    Align2, Button, Color32, CornerRadius, FontFamily, FontId, Frame, Margin, Painter, Pos2, Rect,
+    Response, RichText, Sense, Shadow, Stroke, StrokeKind, TextStyle, Ui, Vec2, Visuals,
 };
+use netfix::wifi::{ChannelScore, Load};
+use netfix::{t, ts};
 
 #[derive(Clone, Copy)]
 pub struct Palette {
@@ -22,6 +26,9 @@ pub struct Palette {
     pub danger_soft: Color32,
     pub warn: Color32,
     pub input: Color32,
+    /// "Buy me a coffee" button colors.
+    pub coffee_bg: Color32,
+    pub coffee_fg: Color32,
 }
 
 pub fn palette(dark: bool) -> Palette {
@@ -42,6 +49,8 @@ pub fn palette(dark: bool) -> Palette {
             danger_soft: Color32::from_rgba_unmultiplied(0xFF, 0x6B, 0x6B, 30),
             warn: Color32::from_rgb(0xF5, 0xB8, 0x4B),
             input: Color32::from_rgb(0x12, 0x15, 0x1D),
+            coffee_bg: Color32::from_rgb(0xFF, 0xDD, 0x00),
+            coffee_fg: Color32::from_rgb(0x1A, 0x1E, 0x2A),
         }
     } else {
         Palette {
@@ -60,6 +69,8 @@ pub fn palette(dark: bool) -> Palette {
             danger_soft: Color32::from_rgba_unmultiplied(0xE0, 0x45, 0x45, 24),
             warn: Color32::from_rgb(0xC9, 0x85, 0x0F),
             input: Color32::from_rgb(0xF6, 0xF8, 0xFB),
+            coffee_bg: Color32::from_rgb(0xFF, 0xDD, 0x00),
+            coffee_fg: Color32::from_rgb(0x1A, 0x1E, 0x2A),
         }
     }
 }
@@ -160,6 +171,15 @@ pub fn secondary_button(p: &Palette, text: &str) -> Button<'static> {
         .min_size(Vec2::new(0.0, 38.0))
 }
 
+/// Warm yellow "Buy me a coffee" button.
+pub fn coffee_button(p: &Palette, text: &str) -> Button<'static> {
+    Button::new(RichText::new(text.to_string()).color(p.coffee_fg).family(crate::fonts::semibold()))
+        .fill(p.coffee_bg)
+        .stroke(Stroke::NONE)
+        .corner_radius(10)
+        .min_size(Vec2::new(0.0, 30.0))
+}
+
 pub fn danger_button(p: &Palette, text: &str) -> Button<'static> {
     Button::new(RichText::new(text.to_string()).color(p.danger).family(crate::fonts::semibold()))
         .fill(p.danger_soft)
@@ -183,8 +203,15 @@ pub fn pill(ui: &mut Ui, text: &str, fg: Color32, bg: Color32) {
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
-                dot(ui, fg);
+                // `horizontal` follows the parent's direction; keep the dot first.
+                let rtl = ui.layout().prefer_right_to_left();
+                if !rtl {
+                    dot(ui, fg);
+                }
                 ui.label(RichText::new(text).color(fg).size(12.5).family(crate::fonts::semibold()));
+                if rtl {
+                    dot(ui, fg);
+                }
             });
         });
 }
@@ -284,4 +311,244 @@ pub fn app_icon() -> egui::IconData {
         }
     }
     egui::IconData { rgba, width: N, height: N }
+}
+
+// ------------------------------------------------------------- Wi-Fi widgets
+
+/// Translucent version of a palette color (for pill/chip backgrounds).
+pub fn soft(c: Color32) -> Color32 {
+    c.gamma_multiply(0.16)
+}
+
+/// Color for a channel load: clear/light green, busy amber, congested red.
+pub fn load_color(p: &Palette, load: Load) -> Color32 {
+    match load {
+        Load::Clear | Load::Light => p.success,
+        Load::Busy => p.warn,
+        Load::Congested => p.danger,
+    }
+}
+
+/// Color for a signal quality percentage.
+pub fn quality_color(p: &Palette, quality: u8) -> Color32 {
+    match quality {
+        60.. => p.success,
+        35..=59 => p.warn,
+        _ => p.danger,
+    }
+}
+
+/// Pill showing a channel load ("● Busy").
+pub fn load_pill(ui: &mut Ui, p: &Palette, text: &str, load: Load) {
+    let c = load_color(p, load);
+    pill(ui, text, c, soft(c));
+}
+
+/// Paints a horizontal signal-strength bar into `rect`.
+pub fn paint_signal_bar(painter: &Painter, rect: Rect, p: &Palette, quality: u8) {
+    let r = (rect.height() / 2.0) as u8;
+    painter.rect_filled(rect, r, p.stroke);
+    let w = (rect.width() * f32::from(quality.min(100)) / 100.0).max(rect.height());
+    let fill = Rect::from_min_size(rect.min, Vec2::new(w, rect.height()));
+    painter.rect_filled(fill, r, quality_color(p, quality));
+}
+
+/// Signal-strength bar widget, `width` wide and vertically centered in a row.
+pub fn signal_bar(ui: &mut Ui, p: &Palette, quality: u8, width: f32) -> Response {
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, 16.0), Sense::hover());
+    let bar = Rect::from_center_size(rect.center(), Vec2::new(width, 7.0));
+    paint_signal_bar(ui.painter(), bar, p, quality);
+    resp
+}
+
+/// Paints single-line text left-aligned at `pos` (vertical center), cut off
+/// with "…" when wider than `max_w`.
+pub fn paint_text_trunc(painter: &Painter, pos: Pos2, text: &str, font: FontId, color: Color32, max_w: f32) {
+    let mut job = LayoutJob::simple_singleline(text.to_string(), font, color);
+    job.wrap = TextWrapping::truncate_at_width(max_w.max(10.0));
+    let galley = painter.layout_job(job);
+    let top = Pos2::new(pos.x, pos.y - galley.size().y / 2.0);
+    painter.galley(top, galley, color);
+}
+
+/// Tooltip body for one channel.
+fn channel_tooltip(ui: &mut Ui, p: &Palette, c: &ChannelScore) {
+    let ch = c.channel;
+    let load = c.load.label();
+    ui.label(
+        RichText::new(t!("Channel {ch} · {load}", "{ch}. kanal · {load}"))
+            .family(crate::fonts::semibold())
+            .color(load_color(p, c.load)),
+    );
+    let n = c.overlapping;
+    let same = c.same_channel;
+    ui.label(t!(
+        "{n} overlapping network(s), {same} on this exact channel",
+        "{n} çakışan ağ, {same} tanesi tam bu kanalda"
+    ));
+    if c.dfs {
+        ui.label(RichText::new(ts("DFS channel (shared with radar)", "DFS kanalı (radarla paylaşılır)")).color(p.weak).size(12.5));
+    }
+}
+
+/// Bar chart of 2.4 GHz channel interference (channels 1–13).
+///
+/// Bar height grows with the square root of the score so lightly used
+/// channels stay visible next to congested ones.
+pub fn channel_chart(ui: &mut Ui, p: &Palette, channels: &[ChannelScore], current: Option<u16>, best: Option<u16>) {
+    let w = ui.available_width();
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(w, 196.0), Sense::hover());
+    let painter = ui.painter_at(rect);
+    let slot = w / channels.len().max(1) as f32;
+    let top_pad = 24.0;
+    let base_y = rect.bottom() - 46.0;
+    let max_h = base_y - rect.top() - top_pad;
+    let max_score = channels.iter().map(|c| c.score).fold(0.0, f32::max).max(2.0);
+
+    for (i, c) in channels.iter().enumerate() {
+        let x0 = rect.left() + slot * i as f32;
+        let slot_rect = Rect::from_min_max(Pos2::new(x0, rect.top()), Pos2::new(x0 + slot, rect.bottom()));
+        let cx = slot_rect.center().x;
+        let main = netfix::wifi::CHANNELS_2_4_RECOMMENDED.contains(&c.channel);
+        let is_best = best == Some(c.channel);
+        let is_cur = current == Some(c.channel);
+
+        let resp = ui
+            .interact(slot_rect, ui.make_persistent_id(("ch24", c.channel)), Sense::hover())
+            .on_hover_ui(|ui| channel_tooltip(ui, p, c));
+        let col_rect = Rect::from_min_max(Pos2::new(x0 + 2.0, rect.top() + 2.0), Pos2::new(x0 + slot - 2.0, base_y + 22.0));
+        if resp.hovered() {
+            painter.rect_filled(col_rect, 8, p.stroke.gamma_multiply(0.6));
+        } else if main {
+            painter.rect_filled(col_rect, 8, p.card_hover);
+        }
+
+        let frac = if c.score > 0.0 { (c.score / max_score).sqrt().min(1.0) } else { 0.0 };
+        let bh = (frac * max_h).max(if c.score > 0.0 { 6.0 } else { 3.0 });
+        let bw = (slot * 0.56).min(34.0);
+        let bar = Rect::from_min_max(Pos2::new(cx - bw / 2.0, base_y - bh), Pos2::new(cx + bw / 2.0, base_y));
+        let fill = if is_best { p.accent } else { load_color(p, c.load).gamma_multiply(0.8) };
+        painter.rect_filled(bar, CornerRadius { nw: 5, ne: 5, sw: 1, se: 1 }, fill);
+        if is_cur {
+            painter.rect_stroke(bar.expand(2.5), 6, Stroke::new(2.0, p.text), StrokeKind::Outside);
+        }
+        if is_best {
+            painter.text(
+                Pos2::new(cx, bar.top() - if is_cur { 8.0 } else { 5.0 }),
+                Align2::CENTER_BOTTOM,
+                ts("Best", "En iyi"),
+                FontId::new(11.5, crate::fonts::semibold()),
+                p.accent,
+            );
+        }
+
+        let num_color = if is_best {
+            p.accent
+        } else if main || is_cur {
+            p.text
+        } else {
+            p.weak
+        };
+        let num_font = if main || is_best || is_cur { crate::fonts::semibold() } else { FontFamily::Proportional };
+        painter.text(Pos2::new(cx, base_y + 11.0), Align2::CENTER_CENTER, c.channel.to_string(), FontId::new(13.0, num_font), num_color);
+
+        if is_cur {
+            let you = ts("You", "Siz");
+            let galley = painter.layout_no_wrap(you.to_string(), FontId::new(11.0, crate::fonts::semibold()), p.card);
+            let tag = Rect::from_center_size(Pos2::new(cx, base_y + 34.0), galley.size() + Vec2::new(12.0, 4.0));
+            painter.rect_filled(tag, 255, p.text);
+            painter.galley(tag.center() - galley.size() / 2.0, galley, p.card);
+        }
+    }
+    painter.line_segment(
+        [Pos2::new(rect.left(), base_y + 0.5), Pos2::new(rect.right(), base_y + 0.5)],
+        Stroke::new(1.0, p.stroke),
+    );
+}
+
+/// Compact wrap of 5 GHz channel chips, colored by load.
+pub fn channel_chips(ui: &mut Ui, p: &Palette, channels: &[ChannelScore], current: Option<u16>, best: Option<u16>) {
+    // Spread the chips over as few rows as possible with equal row lengths.
+    const GAP: f32 = 6.0;
+    const MIN_W: f32 = 46.0;
+    let avail = ui.available_width();
+    let n = channels.len().max(1);
+    let fit = (((avail + GAP) / (MIN_W + GAP)).floor() as usize).max(1);
+    let rows = n.div_ceil(fit);
+    let per_row = n.div_ceil(rows);
+    let chip_w = ((avail - GAP * (per_row as f32 - 1.0)) / per_row as f32 - 0.5).clamp(MIN_W.min(avail), 72.0);
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = Vec2::new(GAP, GAP);
+        for (i, c) in channels.iter().enumerate() {
+            if i > 0 && i % per_row == 0 {
+                ui.end_row();
+            }
+            let (rect, resp) = ui.allocate_exact_size(Vec2::new(chip_w, 44.0), Sense::hover());
+            let resp = resp.on_hover_ui(|ui| channel_tooltip(ui, p, c));
+            let is_best = best == Some(c.channel);
+            let is_cur = current == Some(c.channel);
+            let lc = load_color(p, c.load);
+            let (fill, fg) = if is_best {
+                (p.accent, Color32::WHITE)
+            } else {
+                (if resp.hovered() { lc.gamma_multiply(0.28) } else { soft(lc) }, lc)
+            };
+            let painter = ui.painter();
+            painter.rect_filled(rect, 10, fill);
+            if is_cur {
+                painter.rect_stroke(rect, 10, Stroke::new(2.0, p.text), StrokeKind::Inside);
+            }
+            let sub = if is_best {
+                ts("Best", "En iyi")
+            } else if is_cur {
+                ts("You", "Siz")
+            } else if c.dfs {
+                "DFS"
+            } else {
+                ""
+            };
+            let num_y = if sub.is_empty() { rect.center().y } else { rect.top() + 16.0 };
+            painter.text(
+                Pos2::new(rect.center().x, num_y),
+                Align2::CENTER_CENTER,
+                c.channel.to_string(),
+                FontId::new(15.0, crate::fonts::semibold()),
+                fg,
+            );
+            if !sub.is_empty() {
+                let sub_color = if is_best {
+                    Color32::WHITE
+                } else if is_cur {
+                    p.text
+                } else {
+                    p.weak
+                };
+                painter.text(
+                    Pos2::new(rect.center().x, rect.bottom() - 11.0),
+                    Align2::CENTER_CENTER,
+                    sub,
+                    FontId::new(10.5, crate::fonts::semibold()),
+                    sub_color,
+                );
+            }
+        }
+    });
+}
+
+/// Legend for the channel load colors.
+pub fn load_legend(ui: &mut Ui, p: &Palette) {
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        let items = [
+            (p.success, ts("Clear / light", "Boş / az yoğun")),
+            (p.warn, ts("Busy", "Yoğun")),
+            (p.danger, ts("Congested", "Çok yoğun")),
+            (p.accent, ts("Recommended", "Önerilen")),
+        ];
+        for (c, label) in items {
+            dot(ui, c);
+            ui.label(RichText::new(label).size(12.0).color(p.weak));
+            ui.add_space(8.0);
+        }
+    });
 }

@@ -8,6 +8,7 @@ pub mod actions;
 pub mod cmd;
 pub mod elevate;
 pub mod platform;
+pub mod wifi;
 
 pub use actions::Action;
 pub use i18n::{ts, Lang};
@@ -53,4 +54,19 @@ pub fn os_name() -> &'static str {
     } else {
         "Linux"
     }
+}
+
+/// Where donations go ("Buy me a coffee" button, README, CLI help).
+pub const DONATE_URL: &str = "https://buymeacoffee.com/berksemerci";
+
+/// Opens an `https://` URL in the browser of the logged-in desktop user.
+///
+/// netfix runs elevated, so a plain "open URL" would start the browser with
+/// administrator/root rights; the platform layer hands the URL to the user's
+/// own session instead.
+pub fn open_url(url: &str) -> anyhow::Result<()> {
+    if !url.starts_with("https://") {
+        anyhow::bail!("{}", t!("Refusing to open a non-https link: {url}", "https olmayan bağlantı açılmadı: {url}"));
+    }
+    platform::open_url(url)
 }

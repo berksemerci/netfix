@@ -1,15 +1,16 @@
 //! netfix command-line interface. Requires administrator/root rights.
 
 use clap::{Parser, Subcommand};
-use netfix::{elevate, i18n, Action, DnsProvider, ProxyConfig};
+use netfix::{elevate, i18n, wifi, Action, DnsProvider, ProxyConfig};
 
 #[derive(Parser)]
 #[command(
     name = "netfix",
     version,
-    about = "Flush DNS, renew your IP, switch DNS providers and manage the system proxy",
+    about = "Flush DNS, renew your IP, switch DNS providers, manage the system proxy and find the clearest Wi-Fi channel",
     after_help = "For the graphical app, run netfix-gui. All commands require administrator/root rights.\n\
-                  Output language: --lang en|tr or the NETFIX_LANG environment variable (default: en)."
+                  Output language: --lang en|tr or the NETFIX_LANG environment variable (default: en).\n\n\
+                  Enjoying NetFix? Buy me a coffee: https://buymeacoffee.com/berksemerci"
 )]
 struct Cli {
     /// Output language: en (English) or tr (Türkçe)
@@ -51,11 +52,15 @@ enum Cmd {
     ProxyClear,
     /// Show the current network status
     Status,
+    /// Scan nearby Wi-Fi networks and recommend the clearest channel
+    Wifi,
 }
 
-impl From<Cmd> for Action {
-    fn from(c: Cmd) -> Self {
-        match c {
+impl Cmd {
+    /// The network action for this command (`None` for the Wi-Fi scan,
+    /// which returns structured data rather than a log).
+    fn into_action(self) -> Option<Action> {
+        Some(match self {
             Cmd::Flush => Action::FlushDns,
             Cmd::Renew => Action::RenewIp,
             Cmd::All => Action::QuickFix,
@@ -64,7 +69,27 @@ impl From<Cmd> for Action {
             Cmd::ProxySet { host, port, bypass } => Action::SetProxy(ProxyConfig { host, port, bypass }),
             Cmd::ProxyClear => Action::ClearProxy,
             Cmd::Status => Action::Status,
+            Cmd::Wifi => return None,
+        })
+    }
+}
+
+fn fail(e: impl std::fmt::Display) -> ! {
+    eprintln!("\n❌ {}: {e}", netfix::ts("Error", "Hata"));
+    std::process::exit(1);
+}
+
+fn wifi_command() {
+    println!("→ {}", netfix::ts("Scanning Wi-Fi networks...", "Wi-Fi ağları taranıyor..."));
+    match wifi::scan() {
+        Ok(Some(scan)) => {
+            let rec = wifi::recommend(&scan);
+            println!("{}", wifi::report(&scan, &rec));
         }
+        Ok(None) => {
+            println!("{}", netfix::ts("No Wi-Fi adapter found on this device.", "Bu cihazda Wi-Fi bağdaştırıcısı bulunamadı."));
+        }
+        Err(e) => fail(format!("{e:#}")),
     }
 }
 
@@ -87,13 +112,13 @@ fn main() {
         std::process::exit(2);
     }
 
-    let action: Action = cli.command.into();
+    let Some(action) = cli.command.into_action() else {
+        wifi_command();
+        return;
+    };
     println!("→ {}...", action.title());
     match action.run() {
         Ok(out) => println!("{out}\n✅ {}", netfix::ts("Done.", "Tamamlandı.")),
-        Err(e) => {
-            eprintln!("\n❌ {}: {e:#}", netfix::ts("Error", "Hata"));
-            std::process::exit(1);
-        }
+        Err(e) => fail(format!("{e:#}")),
     }
 }

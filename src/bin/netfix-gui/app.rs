@@ -2,6 +2,7 @@
 
 use crate::theme::{self, Palette};
 use eframe::egui::{self, Align, Color32, Layout, Margin, RichText, ScrollArea, Stroke, Ui};
+use netfix::wifi::{Band, Recommendation, WifiNetwork, WifiScan};
 use netfix::{i18n, t, ts, Action, DnsProvider, Lang, ProxyConfig};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::{Duration, Instant};
@@ -11,6 +12,7 @@ enum Page {
     Overview,
     Dns,
     Proxy,
+    Wifi,
     Log,
 }
 
@@ -23,6 +25,21 @@ enum DnsChoice {
 enum Msg {
     Done { title: String, result: Result<String, String> },
     Status(Result<String, String>),
+    Wifi(Result<Option<WifiScan>, String>),
+}
+
+/// Outcome of the last Wi-Fi scan.
+enum WifiView {
+    NoAdapter,
+    Error(String),
+    Ready(Box<WifiResult>),
+}
+
+struct WifiResult {
+    scan: WifiScan,
+    rec: Recommendation,
+    /// Language the advice text was built in (rebuilt when it changes).
+    lang: Lang,
 }
 
 struct LogEntry {
@@ -55,9 +72,46 @@ pub struct NetFixApp {
     proxy_port: String,
     proxy_bypass: String,
     proxy_error: Option<String>,
+    wifi: Option<WifiView>,
+    wifi_scanning: bool,
+    wifi_requested: bool,
+    wifi_time: Option<String>,
 }
 
 const TOAST_SECS: u64 = 6;
+
+/// Debug builds only: true when the environment variable is set to "1".
+fn dev_flag(name: &str) -> bool {
+    cfg!(debug_assertions) && std::env::var(name).is_ok_and(|v| v == "1")
+}
+
+/// Debug builds only: `NETFIX_DEV_SCREENSHOT=1` shows sample data everywhere
+/// (status, Wi-Fi, admin badge) so README screenshots never contain the
+/// developer's real network details.
+fn screenshot_mode() -> bool {
+    dev_flag("NETFIX_DEV_SCREENSHOT")
+}
+
+/// Network status text: real, or sample data in screenshot mode.
+fn status_text() -> Result<String, String> {
+    if screenshot_mode() {
+        let (iface, gw, proxy) = if netfix::i18n::is_tr() {
+            ("Arayüz   ", "Ağ geçidi", "=== Kullanıcı proxy'si (WinINet) ===")
+        } else {
+            ("Interface", "Gateway  ", "=== User proxy (WinINet) ===")
+        };
+        let header = ts("=== Network configuration ===", "=== Ağ yapılandırması ===");
+        let block = |name: &str, ip: &str| {
+            format!("{iface} : {name}\nIPv4      : {ip}\n{gw} : 192.168.1.1\nDNS       : 8.8.8.8, 8.8.4.4\n")
+        };
+        return Ok(format!(
+            "{header}\n{}\n{}\n{proxy}\nProxyEnable    REG_DWORD    0x0",
+            block("Ethernet", "192.168.1.20"),
+            block("Wi-Fi", "192.168.1.34")
+        ));
+    }
+    Action::Status.run().map_err(|e| format!("{e:#}"))
+}
 
 fn now() -> String {
     chrono::Local::now().format("%H:%M:%S").to_string()
@@ -70,20 +124,26 @@ fn clean(s: &str) -> String {
 
 impl NetFixApp {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
-        let dark = cc.egui_ctx.global_style().visuals.dark_mode;
+        // Debug builds only: NETFIX_DEV_THEME=light|dark overrides the system theme.
+        let dark = match std::env::var("NETFIX_DEV_THEME").ok().filter(|_| cfg!(debug_assertions)).as_deref() {
+            Some("light") => false,
+            Some("dark") => true,
+            _ => cc.egui_ctx.global_style().visuals.dark_mode,
+        };
         crate::fonts::install(&cc.egui_ctx);
         theme::apply(&cc.egui_ctx, dark);
         let (tx, rx) = channel();
-        // Debug builds only: NETFIX_DEV_PAGE=dns|proxy|log opens that page first.
+        // Debug builds only: NETFIX_DEV_PAGE=dns|proxy|wifi|log opens that page first.
         let page = match std::env::var("NETFIX_DEV_PAGE").ok().filter(|_| cfg!(debug_assertions)).as_deref() {
             Some("dns") => Page::Dns,
             Some("proxy") => Page::Proxy,
+            Some("wifi") => Page::Wifi,
             Some("log") => Page::Log,
             _ => Page::Overview,
         };
         let mut app = Self {
             page,
-            elevated: netfix::elevate::is_elevated(),
+            elevated: netfix::elevate::is_elevated() || screenshot_mode(),
             dark,
             tx,
             rx,
@@ -98,6 +158,10 @@ impl NetFixApp {
             proxy_port: String::new(),
             proxy_bypass: String::from("localhost, 127.0.0.1"),
             proxy_error: None,
+            wifi: None,
+            wifi_scanning: false,
+            wifi_requested: false,
+            wifi_time: None,
         };
         app.refresh_status(&cc.egui_ctx);
         app
@@ -121,7 +185,7 @@ impl NetFixApp {
             let result = action.run().map_err(|e| format!("{e:#}"));
             let _ = tx.send(Msg::Done { title, result });
             ctx.request_repaint();
-            let status = Action::Status.run().map_err(|e| format!("{e:#}"));
+            let status = status_text();
             let _ = tx.send(Msg::Status(status));
             ctx.request_repaint();
         });
@@ -135,8 +199,31 @@ impl NetFixApp {
         let tx = self.tx.clone();
         let ctx = ctx.clone();
         std::thread::spawn(move || {
-            let status = Action::Status.run().map_err(|e| format!("{e:#}"));
+            let status = status_text();
             let _ = tx.send(Msg::Status(status));
+            ctx.request_repaint();
+        });
+    }
+
+    /// Scans for Wi-Fi networks on a worker thread (takes a few seconds).
+    fn start_wifi_scan(&mut self, ctx: &egui::Context) {
+        self.wifi_requested = true;
+        if self.wifi_scanning {
+            return;
+        }
+        self.wifi_scanning = true;
+        let tx = self.tx.clone();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            // Debug builds only: NETFIX_DEV_WIFI_DEMO=1 (or screenshot mode) returns sample data.
+            let demo = dev_flag("NETFIX_DEV_WIFI_DEMO") || screenshot_mode();
+            let result = if demo {
+                std::thread::sleep(Duration::from_millis(800));
+                Ok(Some(netfix::wifi::demo_scan()))
+            } else {
+                netfix::wifi::scan().map_err(|e| format!("{e:#}"))
+            };
+            let _ = tx.send(Msg::Wifi(result));
             ctx.request_repaint();
         });
     }
@@ -160,6 +247,29 @@ impl NetFixApp {
                     self.status_loading = false;
                     self.status_time = Some(now());
                     self.status = Some(s.map(|t| clean(&t)).map_err(|e| clean(&e)));
+                }
+                Msg::Wifi(r) => {
+                    self.wifi_scanning = false;
+                    self.wifi_time = Some(now());
+                    let title = ts("Wi-Fi scan", "Wi-Fi taraması").to_string();
+                    let (ok, detail, view) = match r {
+                        Ok(Some(scan)) => {
+                            let rec = netfix::wifi::recommend(&scan);
+                            let detail = clean(&netfix::wifi::report(&scan, &rec));
+                            (true, detail, WifiView::Ready(Box::new(WifiResult { scan, rec, lang: i18n::lang() })))
+                        }
+                        Ok(None) => (
+                            true,
+                            ts("No Wi-Fi adapter found on this device.", "Bu cihazda Wi-Fi bağdaştırıcısı bulunamadı.").to_string(),
+                            WifiView::NoAdapter,
+                        ),
+                        Err(e) => {
+                            let e = clean(&e);
+                            (false, e.clone(), WifiView::Error(e))
+                        }
+                    };
+                    self.log.push(LogEntry { time: now(), title, ok, detail });
+                    self.wifi = Some(view);
                 }
             }
         }
@@ -201,6 +311,7 @@ impl NetFixApp {
                     (Page::Overview, "🏠", ts("Overview", "Genel Bakış")),
                     (Page::Dns, "🌐", ts("DNS Server", "DNS Sunucusu")),
                     (Page::Proxy, "🔌", "Proxy"),
+                    (Page::Wifi, "📶", ts("Wi-Fi", "Wi-Fi")),
                     (Page::Log, "📋", ts("Activity Log", "İşlem Günlüğü")),
                 ];
                 for (page, icon, label) in items {
@@ -227,8 +338,8 @@ impl NetFixApp {
                     };
                     if ui
                         .add_sized(
-                            [ui.available_width(), 34.0],
-                            theme::secondary_button(&p, &format!("{icon}  {label}")),
+                            [ui.available_width(), 30.0],
+                            theme::secondary_button(&p, &format!("{icon}  {label}")).min_size(egui::vec2(0.0, 30.0)),
                         )
                         .clicked()
                     {
@@ -236,6 +347,28 @@ impl NetFixApp {
                         theme::apply(ui.ctx(), self.dark);
                     }
                     self.language_switch(ui, &p);
+                    let donate = ui
+                        .add_sized(
+                            [ui.available_width(), 30.0],
+                            theme::coffee_button(&p, ts("☕  Buy me a coffee", "☕  Bana bir kahve ısmarla")),
+                        )
+                        .on_hover_text(netfix::DONATE_URL)
+                        .on_hover_cursor(egui::CursorIcon::PointingHand);
+                    if donate.clicked() {
+                        // Opens the browser as the desktop user (the app itself runs elevated).
+                        if let Err(e) = netfix::open_url(netfix::DONATE_URL) {
+                            ui.ctx().copy_text(netfix::DONATE_URL.to_string());
+                            let e = clean(&format!("{e:#}"));
+                            self.toast = Some(Toast {
+                                ok: false,
+                                text: t!(
+                                    "Couldn't open the browser ({e}). The link was copied to the clipboard.",
+                                    "Tarayıcı açılamadı ({e}). Bağlantı panoya kopyalandı."
+                                ),
+                                since: Instant::now(),
+                            });
+                        }
+                    }
                     if self.elevated {
                         theme::pill(ui, ts("Running as administrator", "Yönetici yetkisi aktif"), p.success, p.success_soft);
                     } else {
@@ -639,6 +772,356 @@ impl NetFixApp {
             });
     }
 
+    fn wifi_page(&mut self, ui: &mut Ui) {
+        let p = self.pal();
+        if !self.wifi_requested {
+            self.start_wifi_scan(ui.ctx());
+        }
+        // Advice text is localized at scan time; rebuild it after a language switch.
+        if let Some(WifiView::Ready(r)) = &mut self.wifi {
+            if r.lang != i18n::lang() {
+                r.rec = netfix::wifi::recommend(&r.scan);
+                r.lang = i18n::lang();
+            }
+        }
+
+        let mut scan_clicked = false;
+        ui.horizontal(|ui| {
+            ui.vertical(|ui| {
+                ui.label(RichText::new(ts("Wi-Fi Channels", "Wi-Fi Kanalları")).heading().family(crate::fonts::semibold()));
+                ui.label(RichText::new(ts(
+                    "Scan nearby networks and find the clearest channel for your router.",
+                    "Yakındaki ağları tarayın ve modeminiz için en boş kanalı bulun.",
+                )).color(p.weak));
+            });
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let b = theme::primary_button(&p, ts("⟳  Scan", "⟳  Tara")).min_size(egui::vec2(110.0, 38.0));
+                if ui.add_enabled(!self.wifi_scanning, b).clicked() {
+                    scan_clicked = true;
+                }
+                if self.wifi_scanning {
+                    ui.spinner();
+                    ui.label(RichText::new(ts("Scanning...", "Taranıyor...")).size(12.0).color(p.accent));
+                } else if let Some(t) = &self.wifi_time {
+                    ui.label(RichText::new(t!("Updated {t}", "Son güncelleme {t}")).size(12.0).color(p.weak));
+                }
+            });
+        });
+        ui.add_space(8.0);
+
+        match &self.wifi {
+            None => Self::wifi_empty(
+                ui,
+                &p,
+                None,
+                ts("Scanning nearby networks...", "Yakındaki ağlar taranıyor..."),
+                ts("This takes a few seconds.", "Bu birkaç saniye sürer."),
+            ),
+            Some(WifiView::NoAdapter) => Self::wifi_empty(
+                ui,
+                &p,
+                Some("📶"),
+                ts("No Wi-Fi adapter found on this device.", "Bu cihazda Wi-Fi bağdaştırıcısı bulunamadı."),
+                ts(
+                    "Channel advice needs a wireless adapter that is turned on.",
+                    "Kanal önerisi için açık bir kablosuz bağdaştırıcı gerekir.",
+                ),
+            ),
+            Some(WifiView::Error(e)) => {
+                egui::Frame::new()
+                    .fill(p.danger_soft)
+                    .stroke(Stroke::new(1.0, p.danger.gamma_multiply(0.5)))
+                    .corner_radius(14)
+                    .inner_margin(Margin::same(18))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                            ui.label(
+                                RichText::new(ts("✖  Wi-Fi scan failed", "✖  Wi-Fi taraması başarısız"))
+                                    .size(16.5)
+                                    .color(p.danger)
+                                    .family(crate::fonts::semibold()),
+                            );
+                            ui.add(egui::Label::new(RichText::new(e).color(p.text)).selectable(true));
+                            ui.add_space(4.0);
+                            if ui.add_enabled(!self.wifi_scanning, theme::danger_button(&p, ts("  Retry  ", "  Tekrar dene  "))).clicked() {
+                                scan_clicked = true;
+                            }
+                        });
+                    });
+            }
+            Some(WifiView::Ready(r)) => Self::wifi_results(ui, &p, r),
+        }
+
+        if scan_clicked {
+            self.start_wifi_scan(ui.ctx());
+        }
+    }
+
+    /// Centered placeholder card (spinner when `icon` is None).
+    fn wifi_empty(ui: &mut Ui, p: &Palette, icon: Option<&str>, title: &str, sub: &str) {
+        theme::card(ui, p, |ui| {
+            ui.vertical_centered(|ui| {
+                ui.add_space(26.0);
+                match icon {
+                    Some(i) => {
+                        ui.label(RichText::new(i).size(34.0).color(p.weak));
+                    }
+                    None => {
+                        ui.add(egui::Spinner::new().size(30.0).color(p.accent));
+                    }
+                }
+                ui.label(RichText::new(title).size(15.5).family(crate::fonts::semibold()));
+                ui.label(RichText::new(sub).color(p.weak));
+                ui.add_space(26.0);
+            });
+        });
+    }
+
+    fn wifi_results(ui: &mut Ui, p: &Palette, r: &WifiResult) {
+        let (scan, rec) = (&r.scan, &r.rec);
+        let connected = scan.connected();
+        let current = rec.current.as_ref();
+
+        // 1. Your connection.
+        theme::card(ui, p, |ui| {
+            theme::card_title(ui, "📡", ts("Your connection", "Bağlantınız"));
+            match connected {
+                Some(n) => {
+                    ui.horizontal(|ui| {
+                        ui.vertical(|ui| {
+                            let mut name = n.display_ssid();
+                            if name.chars().count() > 32 {
+                                name = name.chars().take(31).collect::<String>() + "…";
+                            }
+                            ui.label(RichText::new(name).size(19.0).family(crate::fonts::semibold()));
+                            let ch = n.channel;
+                            let band = n.band.label();
+                            let mut sub = t!("Channel {ch} · {band}", "{ch}. kanal · {band}");
+                            if let Some(s) = &n.security {
+                                sub.push_str(" · ");
+                                sub.push_str(s);
+                            }
+                            ui.label(RichText::new(sub).color(p.weak));
+                        });
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            if let Some(c) = current {
+                                theme::load_pill(ui, p, c.load.label(), c.load);
+                                ui.add_space(6.0);
+                            }
+                            ui.label(RichText::new(format!("{} dBm · {}%", n.signal_dbm, n.quality())).family(crate::fonts::semibold()));
+                            theme::signal_bar(ui, p, n.quality(), 120.0);
+                            ui.label(RichText::new(ts("Signal", "Sinyal")).color(p.weak));
+                        });
+                    });
+                }
+                None => {
+                    ui.label(RichText::new(ts("Not connected over Wi-Fi.", "Wi-Fi ile bağlı değilsiniz.")).color(p.weak));
+                }
+            }
+        });
+        ui.add_space(4.0);
+
+        // 2. Recommendation (hero).
+        let best_same = current.and_then(|c| match c.band {
+            Band::Ghz2_4 => rec.best_2_4.as_ref(),
+            Band::Ghz5 => rec.best_5.as_ref(),
+            Band::Ghz6 => None,
+        });
+        egui::Frame::new()
+            .fill(p.accent_soft)
+            .stroke(Stroke::new(1.0, p.accent.gamma_multiply(0.45)))
+            .corner_radius(16)
+            .inner_margin(Margin::same(22))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                    const BADGE_W: f32 = 168.0;
+                    let badge = match (current, best_same) {
+                        (Some(_), Some(b)) if rec.should_switch => Some((true, b.channel, b.band)),
+                        (Some(c), _) => Some((false, c.channel, c.band)),
+                        _ => None,
+                    };
+                    ui.horizontal(|ui| {
+                        let reserve = if badge.is_some() { BADGE_W + 24.0 } else { 0.0 };
+                        let text_w = (ui.available_width() - reserve).max(200.0);
+                        ui.allocate_ui_with_layout(egui::vec2(text_w, 0.0), Layout::top_down(Align::Min), |ui| {
+                            ui.set_width(text_w);
+                            ui.label(RichText::new(ts("💡  Recommendation", "💡  Öneri")).size(20.0).family(crate::fonts::semibold()));
+                            for (i, a) in rec.advice.iter().enumerate() {
+                                let text = RichText::new(format!("•  {a}"));
+                                ui.label(if i == 0 { text } else { text.color(p.weak) });
+                            }
+                            ui.add_space(2.0);
+                            ui.horizontal_wrapped(|ui| {
+                                ui.spacing_mut().item_spacing.x = 8.0;
+                                if let Some(b) = &rec.best_2_4 {
+                                    let ch = b.channel;
+                                    theme::load_pill(ui, p, &t!("Best 2.4 GHz: {ch}", "En iyi 2.4 GHz: {ch}"), b.load);
+                                }
+                                if let Some(b) = &rec.best_5 {
+                                    let ch = b.channel;
+                                    theme::load_pill(ui, p, &t!("Best 5 GHz: {ch}", "En iyi 5 GHz: {ch}"), b.load);
+                                }
+                            });
+                        });
+                        if let Some((switch, ch, band)) = badge {
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                Self::channel_badge(ui, p, switch, ch, band, BADGE_W);
+                            });
+                        }
+                    });
+                    ui.add_space(4.0);
+                    ui.label(
+                        RichText::new(ts(
+                            "ℹ NetFix can't change your router's channel. Change it in your router's admin page (often http://192.168.1.1 or the address on the router label) under Wireless › Channel.",
+                            "ℹ NetFix modeminizin kanalını değiştiremez. Modeminizin yönetim sayfasından (genellikle http://192.168.1.1 veya modem etiketindeki adres) Kablosuz › Kanal bölümünden değiştirin.",
+                        ))
+                        .size(12.5)
+                        .color(p.weak),
+                    );
+                });
+            });
+        ui.add_space(4.0);
+
+        // 3. 2.4 GHz chart.
+        let cur_ch = |band: Band| current.filter(|c| c.band == band).map(|c| c.channel);
+        theme::card(ui, p, |ui| {
+            theme::card_title(ui, "📊", ts("2.4 GHz channels", "2.4 GHz kanalları"));
+            ui.label(RichText::new(ts(
+                "Taller bars mean more interference from nearby networks. Channels 1, 6 and 11 don't overlap each other.",
+                "Uzun çubuk, yakındaki ağlardan daha fazla parazit demektir. 1, 6 ve 11. kanallar birbiriyle çakışmaz.",
+            )).size(12.5).color(p.weak));
+            ui.add_space(2.0);
+            theme::channel_chart(ui, p, &rec.channels_2_4, cur_ch(Band::Ghz2_4), rec.best_2_4.as_ref().map(|b| b.channel));
+            theme::load_legend(ui, p);
+        });
+        ui.add_space(4.0);
+
+        // 4. 5 GHz chips.
+        theme::card(ui, p, |ui| {
+            theme::card_title(ui, "📶", ts("5 GHz channels", "5 GHz kanalları"));
+            ui.label(RichText::new(ts(
+                "Less crowded and faster, with a shorter range. DFS channels are shared with radar; some devices avoid them.",
+                "Daha az kalabalık ve daha hızlı, menzili daha kısa. DFS kanalları radarla paylaşılır; bazı cihazlar bunları kullanmaz.",
+            )).size(12.5).color(p.weak));
+            ui.add_space(2.0);
+            theme::channel_chips(ui, p, &rec.channels_5, cur_ch(Band::Ghz5), rec.best_5.as_ref().map(|b| b.channel));
+        });
+        ui.add_space(4.0);
+
+        // 5. Nearby networks.
+        theme::card(ui, p, |ui| {
+            let count = scan.networks.len();
+            theme::card_title(ui, "📋", &t!("Nearby networks ({count})", "Yakındaki ağlar ({count})"));
+            ui.add_space(2.0);
+            Self::networks_table(ui, p, &scan.sorted_by_signal());
+        });
+    }
+
+    /// Big channel number badge: accent "recommended" or green "keep".
+    fn channel_badge(ui: &mut Ui, p: &Palette, switch: bool, ch: u16, band: Band, width: f32) {
+        let (fill, fg, top, bottom) = if switch {
+            (p.accent, Color32::WHITE, ts("RECOMMENDED CHANNEL", "ÖNERİLEN KANAL"), band.label().to_string())
+        } else {
+            (p.success_soft, p.success, ts("CURRENT CHANNEL", "MEVCUT KANAL"), ts("✔ Good choice", "✔ İyi seçim").to_string())
+        };
+        egui::Frame::new()
+            .fill(fill)
+            .stroke(if switch { Stroke::NONE } else { Stroke::new(1.0, p.success.gamma_multiply(0.5)) })
+            .corner_radius(14)
+            .inner_margin(Margin::symmetric(12, 12))
+            .show(ui, |ui| {
+                ui.set_width(width - 24.0);
+                ui.vertical_centered(|ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    ui.label(RichText::new(top).size(11.0).color(fg).family(crate::fonts::semibold()));
+                    ui.label(RichText::new(ch.to_string()).size(40.0).color(fg).family(crate::fonts::semibold()));
+                    ui.label(RichText::new(bottom).size(12.5).color(fg));
+                });
+            });
+    }
+
+    fn networks_table(ui: &mut Ui, p: &Palette, nets: &[&WifiNetwork]) {
+        let w = ui.available_width();
+        let inner = w - 20.0;
+        // Column fractions: SSID, signal, channel, band, security.
+        let fr = [0.33, 0.27, 0.10, 0.12, 0.18];
+        let mut xs = [0.0f32; 5];
+        let mut acc = 0.0;
+        for (i, f) in fr.iter().enumerate() {
+            xs[i] = acc;
+            acc += f * inner;
+        }
+        let col_w = |i: usize| fr[i] * inner - 10.0;
+        let font = egui::FontId::proportional(13.5);
+
+        let heads = [
+            ts("Network", "Ağ"),
+            ts("Signal", "Sinyal"),
+            ts("Channel", "Kanal"),
+            ts("Band", "Bant"),
+            ts("Security", "Güvenlik"),
+        ];
+        let (hr, _) = ui.allocate_exact_size(egui::vec2(w, 22.0), egui::Sense::hover());
+        for (i, h) in heads.iter().enumerate() {
+            theme::paint_text_trunc(
+                ui.painter(),
+                egui::pos2(hr.left() + 10.0 + xs[i], hr.center().y),
+                h,
+                egui::FontId::new(12.0, crate::fonts::semibold()),
+                p.weak,
+                col_w(i),
+            );
+        }
+        ui.painter().hline(hr.x_range(), hr.bottom() + 2.0, Stroke::new(1.0, p.stroke));
+        ui.add_space(2.0);
+
+        ui.spacing_mut().item_spacing.y = 2.0;
+        for n in nets {
+            let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, 34.0), egui::Sense::hover());
+            let painter = ui.painter();
+            if n.connected {
+                painter.rect_filled(rect, 8, p.accent_soft);
+            } else if resp.hovered() {
+                painter.rect_filled(rect, 8, p.card_hover);
+            }
+            let y = rect.center().y;
+            let x = |i: usize| rect.left() + 10.0 + xs[i];
+
+            // SSID (with a dot for the connected network).
+            let hidden = n.ssid.is_empty();
+            let mut sx = x(0);
+            if n.connected {
+                painter.circle_filled(egui::pos2(sx + 4.0, y), 4.0, p.accent);
+                sx += 14.0;
+            }
+            let ssid_font = if n.connected { egui::FontId::new(13.5, crate::fonts::semibold()) } else { font.clone() };
+            let ssid_color = if hidden {
+                p.weak
+            } else if n.connected {
+                p.accent
+            } else {
+                p.text
+            };
+            theme::paint_text_trunc(painter, egui::pos2(sx, y), &n.display_ssid(), ssid_font, ssid_color, col_w(0) - (sx - x(0)));
+
+            // Signal bar + dBm.
+            let bar_w = (col_w(1) - 70.0).clamp(30.0, 90.0);
+            let bar = egui::Rect::from_min_size(egui::pos2(x(1), y - 3.5), egui::vec2(bar_w, 7.0));
+            theme::paint_signal_bar(painter, bar, p, n.quality());
+            theme::paint_text_trunc(painter, egui::pos2(x(1) + bar_w + 8.0, y), &format!("{} dBm", n.signal_dbm), font.clone(), p.text, 70.0);
+
+            theme::paint_text_trunc(painter, egui::pos2(x(2), y), &n.channel.to_string(), font.clone(), p.text, col_w(2));
+            theme::paint_text_trunc(painter, egui::pos2(x(3), y), n.band.label(), font.clone(), p.weak, col_w(3));
+            theme::paint_text_trunc(painter, egui::pos2(x(4), y), n.security.as_deref().unwrap_or("—"), font.clone(), p.weak, col_w(4));
+
+            if let Some(b) = &n.bssid {
+                resp.on_hover_text(format!("BSSID {b}"));
+            }
+        }
+    }
+
     fn log_page(&mut self, ui: &mut Ui) {
         let p = self.pal();
         ui.horizontal(|ui| {
@@ -716,7 +1199,7 @@ impl NetFixApp {
 impl eframe::App for NetFixApp {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         self.poll();
-        if self.busy.is_some() || self.status_loading {
+        if self.busy.is_some() || self.status_loading || self.wifi_scanning {
             ui.ctx().request_repaint_after(Duration::from_millis(100));
         }
         self.sidebar(ui);
@@ -734,6 +1217,7 @@ impl eframe::App for NetFixApp {
                         Page::Overview => self.overview(ui),
                         Page::Dns => self.dns_page(ui),
                         Page::Proxy => self.proxy_page(ui),
+                        Page::Wifi => self.wifi_page(ui),
                         Page::Log => self.log_page(ui),
                     }
                 });

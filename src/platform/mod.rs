@@ -9,6 +9,8 @@
 //! pub fn set_proxy(p: &crate::ProxyConfig) -> anyhow::Result<String>;
 //! pub fn clear_proxy() -> anyhow::Result<String>;
 //! pub fn status() -> anyhow::Result<String>;              // current IP/DNS/proxy summary
+//! pub fn wifi_scan() -> anyhow::Result<Option<crate::wifi::WifiScan>>; // None = no Wi-Fi adapter
+//! pub fn open_url(url: &str) -> anyhow::Result<()>;      // browser as the desktop user
 //! ```
 //! Returned `String` is a human-readable log of what was done.
 

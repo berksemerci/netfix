@@ -69,20 +69,7 @@ pub fn flush_dns() -> Result<String> {
 
 /// Splits one line of `nmcli -t` output on unescaped ':' and unescapes `\:` / `\\`.
 fn split_nmcli(line: &str) -> Vec<String> {
-    let mut fields = vec![String::new()];
-    let mut chars = line.chars();
-    while let Some(c) = chars.next() {
-        match c {
-            '\\' => {
-                if let Some(n) = chars.next() {
-                    fields.last_mut().unwrap().push(n);
-                }
-            }
-            ':' => fields.push(String::new()),
-            _ => fields.last_mut().unwrap().push(c),
-        }
-    }
-    fields
+    crate::wifi::parse_linux::split_nmcli_terse(line)
 }
 
 struct NmConn {
@@ -457,4 +444,163 @@ pub fn status() -> Result<String> {
     ));
     out.push(format!("== Proxy ==\n{}", proxy.join("\n")));
     Ok(out.join("\n\n"))
+}
+
+// ------------------------------------------------------------------ Wi-Fi
+
+fn wifi_off_error() -> anyhow::Error {
+    anyhow::anyhow!(
+        "{}",
+        crate::ts("Wi-Fi is turned off. Turn it on and scan again.", "Wi-Fi kapalı. Açıp yeniden tarayın.")
+    )
+}
+
+/// Wireless interfaces according to sysfs (`/sys/class/net/*/wireless`).
+fn sysfs_wireless_ifaces() -> Vec<String> {
+    let Ok(rd) = fs::read_dir("/sys/class/net") else { return Vec::new() };
+    let mut v: Vec<String> = rd
+        .flatten()
+        .filter(|e| e.path().join("wireless").exists() || e.path().join("phy80211").exists())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    v.sort();
+    v
+}
+
+/// True when every Wi-Fi rfkill switch is soft- or hard-blocked.
+fn rfkill_wifi_blocked() -> bool {
+    let Ok(rd) = fs::read_dir("/sys/class/rfkill") else { return false };
+    let read = |p: &Path, f: &str| fs::read_to_string(p.join(f)).map(|s| s.trim().to_string()).unwrap_or_default();
+    let states: Vec<bool> = rd
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| read(p, "type") == "wlan")
+        .map(|p| read(&p, "soft") == "1" || read(&p, "hard") == "1")
+        .collect();
+    !states.is_empty() && states.iter().all(|&b| b)
+}
+
+/// Scan via NetworkManager. `Ok(None)` = NetworkManager unavailable or has no
+/// usable Wi-Fi device (caller falls back to `iw`).
+fn wifi_scan_nmcli() -> Result<Option<crate::wifi::WifiScan>> {
+    use crate::wifi::parse_linux as p;
+    if !exists("nmcli") {
+        return Ok(None);
+    }
+    // Fails when the NetworkManager daemon is not running.
+    let Ok(devs) = run("nmcli", &["-t", "-f", "DEVICE,TYPE,STATE", "device"]) else { return Ok(None) };
+    let devs = p::parse_nmcli_wifi_devices(&devs);
+    if devs.is_empty() {
+        return Ok(None);
+    }
+    if run("nmcli", &["radio", "wifi"]).is_ok_and(|o| p::nmcli_radio_disabled(&o)) || rfkill_wifi_blocked() {
+        return Err(wifi_off_error());
+    }
+    let Some(dev) = p::pick_nmcli_device(&devs) else { return Ok(None) };
+    let ifname = dev.device.as_str();
+
+    const FIELDS: &str = "IN-USE,SSID,BSSID,CHAN,FREQ,SIGNAL,SECURITY";
+    let out = match run("nmcli", &["-t", "-f", FIELDS, "device", "wifi", "list", "ifname", ifname, "--rescan", "yes"]) {
+        Ok(o) => o,
+        // A rescan can be refused (e.g. one just ran); the cached list is still useful.
+        Err(first) => run("nmcli", &["-t", "-f", FIELDS, "device", "wifi", "list", "ifname", ifname, "--rescan", "no"])
+            .map_err(|_| {
+                anyhow::anyhow!("{}", t!("Wi-Fi scan failed (nmcli):\n{first:#}", "Wi-Fi taraması başarısız (nmcli):\n{first:#}"))
+            })?,
+    };
+    Ok(Some(crate::wifi::WifiScan { interface: Some(ifname.to_string()), networks: p::parse_nmcli_wifi_list(&out) }))
+}
+
+/// Scan via `iw` (requires root).
+fn wifi_scan_iw(iface: &str) -> Result<crate::wifi::WifiScan> {
+    let scan = || run("iw", &["dev", iface, "scan"]);
+    let out = match scan() {
+        Ok(o) => o,
+        Err(e) => {
+            let msg = format!("{e:#}");
+            let retry = if msg.contains("Network is down") || msg.contains("(-100)") {
+                // The interface must be up to scan; we run as root.
+                run("ip", &["link", "set", "dev", iface, "up"]).is_ok()
+            } else {
+                msg.contains("busy") || msg.contains("(-16)")
+            };
+            if retry {
+                std::thread::sleep(std::time::Duration::from_secs(2));
+            }
+            match retry.then(scan) {
+                Some(Ok(o)) => o,
+                Some(Err(e)) => bail!("{}", t!("Wi-Fi scan failed (iw):\n{e:#}", "Wi-Fi taraması başarısız (iw):\n{e:#}")),
+                None => bail!("{}", t!("Wi-Fi scan failed (iw):\n{msg}", "Wi-Fi taraması başarısız (iw):\n{msg}")),
+            }
+        }
+    };
+    Ok(crate::wifi::WifiScan {
+        interface: Some(iface.to_string()),
+        networks: crate::wifi::parse_linux::parse_iw_scan(&out),
+    })
+}
+
+/// Scans nearby Wi-Fi networks. `Ok(None)` = no usable Wi-Fi adapter.
+pub fn wifi_scan() -> Result<Option<crate::wifi::WifiScan>> {
+    if let Some(scan) = wifi_scan_nmcli()? {
+        return Ok(Some(scan));
+    }
+
+    let mut ifaces = if exists("iw") {
+        crate::wifi::parse_linux::parse_iw_dev(&run_lenient("iw", &["dev"]))
+    } else {
+        Vec::new()
+    };
+    if ifaces.is_empty() {
+        ifaces = sysfs_wireless_ifaces();
+    }
+    let Some(iface) = ifaces.first() else { return Ok(None) };
+
+    if rfkill_wifi_blocked() {
+        return Err(wifi_off_error());
+    }
+    if !exists("iw") {
+        bail!(
+            "{}",
+            t!(
+                "Wi-Fi adapter {iface} found, but no scanning tool is available. Install NetworkManager (nmcli) or iw.",
+                "{iface} Wi-Fi bağdaştırıcısı bulundu ancak tarama aracı yok. NetworkManager (nmcli) veya iw yükleyin."
+            )
+        );
+    }
+    wifi_scan_iw(iface).map(Some)
+}
+
+// --------------------------------------------------------------- open URL
+
+/// Opens `url` with xdg-open. When running as root via pkexec/sudo it runs as
+/// the desktop user inside their session, so the browser doesn't run as root.
+pub fn open_url(url: &str) -> Result<()> {
+    use std::process::Stdio;
+    let mut cmd = match desktop_user() {
+        Some((name, uid)) => {
+            let mut c = crate::cmd::command("runuser");
+            c.args(["-u", name.as_str(), "--", "env"]);
+            for var in ["DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY"] {
+                if let Ok(v) = std::env::var(var) {
+                    c.arg(format!("{var}={v}"));
+                }
+            }
+            c.arg(format!("XDG_RUNTIME_DIR=/run/user/{uid}"))
+                .arg(format!("DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{uid}/bus"))
+                .arg("xdg-open")
+                .arg(url);
+            c
+        }
+        None => {
+            let mut c = crate::cmd::command("xdg-open");
+            c.arg(url);
+            c
+        }
+    };
+    cmd.stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map(|_| ())
+        .with_context(|| t!("Could not open the browser", "Tarayıcı açılamadı"))
 }
