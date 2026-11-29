@@ -9,6 +9,25 @@ Windows, macOS ve Linux üzerinde çalışan, Rust ile yazılmış ağ bakım ar
 | `netfix-gui` | Modern masaüstü arayüzü (egui). Varsayılan program. |
 | `netfix` | Komut satırı aracı, betikler için. |
 
+## İndirme ve kurulum
+
+Hazır paketler [Releases](https://github.com/berksemerci/netfix/releases/latest) sayfasındadır:
+
+| Sistem | Dosya | Çalıştırma |
+|---|---|---|
+| Windows 10/11 (x64) | `netfix-<sürüm>-windows-x86_64.zip` | Zip'i açın, `netfix-gui.exe`'ye çift tıklayın (UAC onayı istenir). |
+| macOS 11+ (Apple Silicon ve Intel) | `netfix-<sürüm>-macos-universal.zip` | Zip'i açın, `NetFix.app`'e çift tıklayın (yönetici parolası istenir). |
+| Linux x64 (glibc 2.35+) | `netfix-<sürüm>-linux-x86_64.tar.gz` | `tar xzf` ile açın, `./netfix-gui` çalıştırın (`pkexec` ile yetki istenir). |
+
+Uygulama imzalı olmadığı için ilk açılışta uyarı görülebilir:
+
+- **Windows:** SmartScreen uyarısında "Ek bilgi" → "Yine de çalıştır" seçin.
+- **macOS:** `NetFix.app` üzerinde sağ tık → "Aç" seçin veya şu komutu çalıştırın:
+
+  ```sh
+  xattr -dr com.apple.quarantine NetFix.app
+  ```
+
 ## Yönetici yetkisi zorunludur
 
 NetFix sistem ağ ayarlarını değiştirdiği için **her zaman** yönetici/root yetkisiyle çalışır:
