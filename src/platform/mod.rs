@@ -1,0 +1,31 @@
+//! Platform dispatch. Every OS module MUST expose exactly these functions:
+//!
+//! ```ignore
+//! pub fn is_elevated() -> bool;
+//! pub fn flush_dns() -> anyhow::Result<String>;
+//! pub fn renew_ip() -> anyhow::Result<String>;            // release + renew
+//! pub fn set_dns(servers: &[&str]) -> anyhow::Result<String>; // IPv4 servers, primary first
+//! pub fn reset_dns() -> anyhow::Result<String>;           // back to DHCP/automatic
+//! pub fn set_proxy(p: &crate::ProxyConfig) -> anyhow::Result<String>;
+//! pub fn clear_proxy() -> anyhow::Result<String>;
+//! pub fn status() -> anyhow::Result<String>;              // current IP/DNS/proxy summary
+//! ```
+//! Returned `String` is a human-readable log of what was done.
+
+#[cfg(target_os = "windows")]
+mod windows;
+#[cfg(target_os = "windows")]
+pub use windows::*;
+
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "macos")]
+pub use macos::*;
+
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+pub use linux::*;
+
+#[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
+compile_error!("netfix yalnızca Windows, macOS ve Linux destekler.");

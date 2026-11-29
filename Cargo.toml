@@ -1,0 +1,19 @@
+[package]
+name = "netfix"
+version = "0.2.0"
+edition = "2021"
+description = "Cross-platform DNS flush, IP release/renew, DNS provider switch and proxy manager"
+default-run = "netfix-gui"
+
+[dependencies]
+anyhow = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+clap = { version = "4", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "suggestions"] }
+eframe = { version = "0.37.0", default-features = false, features = ["default_fonts", "glow", "wayland", "x11", "clipboard"] }
+# Icons in the UI (⚡ 🌐 📋 ...) come from the bundled emoji fonts.
+egui = { version = "0.37.0", default-features = false, features = ["monochrome_emoji_fonts"] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+strip = true

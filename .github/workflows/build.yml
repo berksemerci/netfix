@@ -1,0 +1,140 @@
+name: Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: write # needed to attach files to a GitHub release on tags
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows-x86_64
+            os: windows-latest
+          - name: linux-x86_64
+            os: ubuntu-22.04
+          - name: macos-universal
+            os: macos-14
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.os == 'macos-14' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+            libxkbcommon-dev libwayland-dev libx11-dev libgl1-mesa-dev
+
+      - name: Version
+        id: ver
+        shell: bash
+        run: echo "version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)" >> "$GITHUB_OUTPUT"
+
+      # ---------------------------------------------------------------- Windows
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        run: cargo build --release --locked
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $name = "netfix-${{ steps.ver.outputs.version }}-${{ matrix.name }}"
+          New-Item -ItemType Directory -Force "dist/$name" | Out-Null
+          Copy-Item target/release/netfix-gui.exe, target/release/netfix.exe, README.md "dist/$name/"
+          Compress-Archive -Path "dist/$name/*" -DestinationPath "dist/$name.zip"
+
+      # ------------------------------------------------------------------ Linux
+      - name: Build (Linux)
+        if: runner.os == 'Linux'
+        run: cargo build --release --locked
+
+      - name: Package (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          name="netfix-${{ steps.ver.outputs.version }}-${{ matrix.name }}"
+          mkdir -p "dist/$name"
+          cp target/release/netfix-gui target/release/netfix README.md "dist/$name/"
+          tar -C dist -czf "dist/$name.tar.gz" "$name"
+
+      # ------------------------------------------------------------------ macOS
+      - name: Build (macOS, Intel + Apple Silicon)
+        if: runner.os == 'macOS'
+        run: |
+          cargo build --release --locked --target aarch64-apple-darwin
+          cargo build --release --locked --target x86_64-apple-darwin
+
+      - name: Package (macOS universal .app + CLI)
+        if: runner.os == 'macOS'
+        run: |
+          ver="${{ steps.ver.outputs.version }}"
+          name="netfix-$ver-${{ matrix.name }}"
+          mkdir -p "dist/$name"
+          for bin in netfix-gui netfix; do
+            lipo -create \
+              "target/aarch64-apple-darwin/release/$bin" \
+              "target/x86_64-apple-darwin/release/$bin" \
+              -output "dist/$name/$bin"
+          done
+          # Minimal app bundle so the GUI opens with a double click.
+          app="dist/$name/NetFix.app"
+          mkdir -p "$app/Contents/MacOS"
+          mv "dist/$name/netfix-gui" "$app/Contents/MacOS/netfix-gui"
+          cat > "$app/Contents/Info.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>CFBundleName</key><string>NetFix</string>
+            <key>CFBundleDisplayName</key><string>NetFix</string>
+            <key>CFBundleIdentifier</key><string>app.netfix.gui</string>
+            <key>CFBundleExecutable</key><string>netfix-gui</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleShortVersionString</key><string>$ver</string>
+            <key>CFBundleVersion</key><string>$ver</string>
+            <key>LSMinimumSystemVersion</key><string>11.0</string>
+            <key>NSHighResolutionCapable</key><true/>
+          </dict></plist>
+          EOF
+          # Ad-hoc signature (required to run on Apple Silicon).
+          codesign --force --deep --sign - "$app"
+          codesign --force --sign - "dist/$name/netfix"
+          cp README.md "dist/$name/"
+          (cd dist && zip -qry "$name.zip" "$name")
+
+      # ---------------------------------------------------------------- Publish
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: netfix-${{ matrix.name }}
+          path: |
+            dist/*.zip
+            dist/*.tar.gz
+          if-no-files-found: error
+
+      - name: Attach to GitHub release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.zip
+            dist/*.tar.gz
