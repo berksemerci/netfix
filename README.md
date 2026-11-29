@@ -14,6 +14,7 @@ find the clearest Wi-Fi channel for your router.
 [![Build](https://img.shields.io/github/actions/workflow/status/berksemerci/netfix/build.yml?branch=main&label=build)](https://github.com/berksemerci/netfix/actions/workflows/build.yml)
 [![Downloads](https://img.shields.io/github/downloads/berksemerci/netfix/total?color=3DD68C)](https://github.com/berksemerci/netfix/releases)
 ![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-informational)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 ![Rust](https://img.shields.io/badge/made%20with-Rust-orange?logo=rust)
 ![Languages](https://img.shields.io/badge/languages-English%20%7C%20T%C3%BCrk%C3%A7e-lightgrey)
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/berksemerci)
@@ -219,3 +220,7 @@ If NetFix saved you some time, consider buying me a coffee:
 <a href="https://buymeacoffee.com/berksemerci"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black" alt="Buy Me a Coffee"></a>
 
 Bug reports and feature requests are welcome in [Issues](https://github.com/berksemerci/netfix/issues).
+
+## License
+
+NetFix is free and open-source software, released under the [MIT License](LICENSE). You can use, modify and share it, including commercially, as long as the copyright notice is kept.

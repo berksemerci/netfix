@@ -62,7 +62,7 @@ jobs:
         run: |
           $name = "netfix-${{ steps.ver.outputs.version }}-${{ matrix.name }}"
           New-Item -ItemType Directory -Force "dist/$name" | Out-Null
-          Copy-Item target/release/netfix-gui.exe, target/release/netfix.exe, README.md "dist/$name/"
+          Copy-Item target/release/netfix-gui.exe, target/release/netfix.exe, README.md, LICENSE "dist/$name/"
           Compress-Archive -Path "dist/$name/*" -DestinationPath "dist/$name.zip"
 
       # ------------------------------------------------------------------ Linux
@@ -75,7 +75,7 @@ jobs:
         run: |
           name="netfix-${{ steps.ver.outputs.version }}-${{ matrix.name }}"
           mkdir -p "dist/$name"
-          cp target/release/netfix-gui target/release/netfix README.md "dist/$name/"
+          cp target/release/netfix-gui target/release/netfix README.md LICENSE "dist/$name/"
           tar -C dist -czf "dist/$name.tar.gz" "$name"
 
       # ------------------------------------------------------------------ macOS
@@ -119,7 +119,7 @@ jobs:
           # Ad-hoc signature (required to run on Apple Silicon).
           codesign --force --deep --sign - "$app"
           codesign --force --sign - "dist/$name/netfix"
-          cp README.md "dist/$name/"
+          cp README.md LICENSE "dist/$name/"
           (cd dist && zip -qry "$name.zip" "$name")
 
       # ---------------------------------------------------------------- Publish

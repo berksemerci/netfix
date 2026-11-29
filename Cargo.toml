@@ -1,8 +1,12 @@
 [package]
 name = "netfix"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2021"
-description = "Cross-platform DNS flush, IP release/renew, DNS provider switch and proxy manager"
+description = "Cross-platform network repair tool: flush DNS, renew IP, switch DNS, manage the proxy and find the clearest Wi-Fi channel"
+license = "MIT"
+repository = "https://github.com/berksemerci/netfix"
+keywords = ["dns", "network", "wifi", "proxy", "egui"]
+categories = ["network-programming", "command-line-utilities"]
 default-run = "netfix-gui"
 
 [dependencies]
