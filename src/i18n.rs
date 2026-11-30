@@ -8,7 +8,6 @@
 //! The language is chosen with this priority: `--lang <en|tr>` argument,
 //! `NETFIX_LANG` environment variable, the saved preference, then English.
 
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicU8, Ordering};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -112,31 +111,11 @@ pub fn init() -> Lang {
     lang
 }
 
-/// Per-user config file holding the language code.
-fn config_file() -> Option<PathBuf> {
-    let base = if cfg!(windows) {
-        std::env::var_os("APPDATA").map(PathBuf::from)
-    } else if cfg!(target_os = "macos") {
-        std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library/Application Support"))
-    } else {
-        std::env::var_os("XDG_CONFIG_HOME")
-            .map(PathBuf::from)
-            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
-    }?;
-    Some(base.join("netfix").join("language"))
-}
-
 pub fn load_saved() -> Option<Lang> {
-    let text = std::fs::read_to_string(config_file()?).ok()?;
-    Lang::from_code(&text)
+    Lang::from_code(&crate::settings::read("language")?)
 }
 
 /// Saves the preference; failures are ignored (the choice still applies now).
 pub fn save(lang: Lang) {
-    if let Some(path) = config_file() {
-        if let Some(dir) = path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        let _ = std::fs::write(path, lang.code());
-    }
+    crate::settings::write("language", lang.code());
 }

@@ -8,6 +8,8 @@ pub mod actions;
 pub mod cmd;
 pub mod elevate;
 pub mod platform;
+pub mod settings;
+pub mod third_party;
 pub mod wifi;
 
 pub use actions::Action;

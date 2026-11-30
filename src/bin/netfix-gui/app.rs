@@ -2,9 +2,13 @@
 
 use crate::theme::{self, Palette};
 use eframe::egui::{self, Align, Color32, Layout, Margin, RichText, ScrollArea, Stroke, Ui};
+use netfix::third_party::{self, Component};
 use netfix::wifi::{Band, Recommendation, WifiNetwork, WifiScan};
+use netfix::settings::ThemeChoice;
 use netfix::{i18n, t, ts, Action, DnsProvider, Lang, ProxyConfig};
+use std::collections::HashSet;
 use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -14,6 +18,8 @@ enum Page {
     Proxy,
     Wifi,
     Log,
+    Settings,
+    About,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -59,6 +65,7 @@ pub struct NetFixApp {
     page: Page,
     elevated: bool,
     dark: bool,
+    theme_choice: ThemeChoice,
     tx: Sender<Msg>,
     rx: Receiver<Msg>,
     busy: Option<String>,
@@ -76,6 +83,9 @@ pub struct NetFixApp {
     wifi_scanning: bool,
     wifi_requested: bool,
     wifi_time: Option<String>,
+    /// About page: component search text and the expanded component rows.
+    about_query: String,
+    about_open: HashSet<usize>,
 }
 
 const TOAST_SECS: u64 = 6;
@@ -113,6 +123,15 @@ fn status_text() -> Result<String, String> {
     Action::Status.run().map_err(|e| format!("{e:#}"))
 }
 
+/// Dark or light for a theme choice (`System` follows the OS; dark if unknown).
+fn resolve_dark(ctx: &egui::Context, choice: ThemeChoice) -> bool {
+    match choice {
+        ThemeChoice::Dark => true,
+        ThemeChoice::Light => false,
+        ThemeChoice::System => ctx.system_theme().map_or(true, |t| t == egui::Theme::Dark),
+    }
+}
+
 fn now() -> String {
     chrono::Local::now().format("%H:%M:%S").to_string()
 }
@@ -122,29 +141,54 @@ fn clean(s: &str) -> String {
     s.replace('\u{fe0f}', "")
 }
 
+/// Third-party components of this build and their license counts (most used first).
+struct AboutData {
+    comps: Vec<&'static Component>,
+    counts: Vec<(String, usize)>,
+}
+
+fn about_data() -> &'static AboutData {
+    static DATA: OnceLock<AboutData> = OnceLock::new();
+    DATA.get_or_init(|| {
+        let comps = third_party::components();
+        let mut map: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
+        for c in &comps {
+            *map.entry(c.license.as_str()).or_default() += 1;
+        }
+        let mut counts: Vec<(String, usize)> = map.into_iter().map(|(l, n)| (l.to_string(), n)).collect();
+        counts.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        AboutData { comps, counts }
+    })
+}
+
 impl NetFixApp {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         // Debug builds only: NETFIX_DEV_THEME=light|dark overrides the system theme.
-        let dark = match std::env::var("NETFIX_DEV_THEME").ok().filter(|_| cfg!(debug_assertions)).as_deref() {
-            Some("light") => false,
-            Some("dark") => true,
-            _ => cc.egui_ctx.global_style().visuals.dark_mode,
-        };
+        // Debug builds only: NETFIX_DEV_THEME=system|light|dark overrides the saved choice.
+        let theme_choice = std::env::var("NETFIX_DEV_THEME")
+            .ok()
+            .filter(|_| cfg!(debug_assertions))
+            .and_then(|v| ThemeChoice::from_code(&v))
+            .unwrap_or_else(ThemeChoice::load);
+        let dark = resolve_dark(&cc.egui_ctx, theme_choice);
         crate::fonts::install(&cc.egui_ctx);
         theme::apply(&cc.egui_ctx, dark);
         let (tx, rx) = channel();
-        // Debug builds only: NETFIX_DEV_PAGE=dns|proxy|wifi|log opens that page first.
+        // Debug builds only: NETFIX_DEV_PAGE=dns|proxy|wifi|log|settings|about opens that page first.
         let page = match std::env::var("NETFIX_DEV_PAGE").ok().filter(|_| cfg!(debug_assertions)).as_deref() {
             Some("dns") => Page::Dns,
             Some("proxy") => Page::Proxy,
             Some("wifi") => Page::Wifi,
             Some("log") => Page::Log,
+            Some("settings") => Page::Settings,
+            Some("about") => Page::About,
             _ => Page::Overview,
         };
         let mut app = Self {
             page,
             elevated: netfix::elevate::is_elevated() || screenshot_mode(),
             dark,
+            theme_choice,
             tx,
             rx,
             busy: None,
@@ -162,6 +206,8 @@ impl NetFixApp {
             wifi_scanning: false,
             wifi_requested: false,
             wifi_time: None,
+            about_query: String::new(),
+            about_open: HashSet::new(),
         };
         app.refresh_status(&cc.egui_ctx);
         app
@@ -331,44 +377,22 @@ impl NetFixApp {
                             .size(11.5)
                             .color(p.weak),
                     );
-                    let (icon, label) = if self.dark {
-                        ("☀", ts("Light theme", "Açık tema"))
-                    } else {
-                        ("🌙", ts("Dark theme", "Koyu tema"))
-                    };
-                    if ui
-                        .add_sized(
-                            [ui.available_width(), 30.0],
-                            theme::secondary_button(&p, &format!("{icon}  {label}")).min_size(egui::vec2(0.0, 30.0)),
-                        )
-                        .clicked()
-                    {
-                        self.dark = !self.dark;
-                        theme::apply(ui.ctx(), self.dark);
-                    }
-                    self.language_switch(ui, &p);
-                    let donate = ui
-                        .add_sized(
-                            [ui.available_width(), 30.0],
-                            theme::coffee_button(&p, ts("☕  Buy me a coffee", "☕  Bana bir kahve ısmarla")),
-                        )
-                        .on_hover_text(netfix::DONATE_URL)
-                        .on_hover_cursor(egui::CursorIcon::PointingHand);
-                    if donate.clicked() {
-                        // Opens the browser as the desktop user (the app itself runs elevated).
-                        if let Err(e) = netfix::open_url(netfix::DONATE_URL) {
-                            ui.ctx().copy_text(netfix::DONATE_URL.to_string());
-                            let e = clean(&format!("{e:#}"));
-                            self.toast = Some(Toast {
-                                ok: false,
-                                text: t!(
-                                    "Couldn't open the browser ({e}). The link was copied to the clipboard.",
-                                    "Tarayıcı açılamadı ({e}). Bağlantı panoya kopyalandı."
-                                ),
-                                since: Instant::now(),
-                            });
+                    // Settings | About, side by side.
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 6.0;
+                        let w = (ui.available_width() - 6.0) / 2.0;
+                        let items = [
+                            (Page::Settings, ts("⚙  Settings", "⚙  Ayarlar"), ts("Language and theme", "Dil ve tema")),
+                            (Page::About, ts("ℹ  About", "ℹ  Hakkında"), ts("About and licenses", "Hakkında ve lisanslar")),
+                        ];
+                        for (page, label, hint) in items {
+                            let b = theme::small_nav_button(&p, label, self.page == page).min_size(egui::vec2(w, 30.0));
+                            if ui.add(b).on_hover_text(hint).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                                self.page = page;
+                            }
                         }
-                    }
+                    });
+                    ui.add_space(2.0);
                     if self.elevated {
                         theme::pill(ui, ts("Running as administrator", "Yönetici yetkisi aktif"), p.success, p.success_soft);
                     } else {
@@ -378,33 +402,131 @@ impl NetFixApp {
             });
     }
 
-    /// EN | TR segmented switch; the choice is saved for next time.
-    fn language_switch(&mut self, ui: &mut Ui, p: &Palette) {
-        let current = i18n::lang();
-        let mut chosen = None;
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            let w = (ui.available_width() - 6.0) / 2.0;
-            for lang in Lang::ALL {
-                let selected = lang == current;
-                let label = format!("{}  {}", lang.code().to_uppercase(), lang.native_name());
-                let b = if selected {
-                    theme::primary_button(p, &label)
-                } else {
-                    theme::secondary_button(p, &label)
+    /// Applies and saves a theme choice.
+    fn set_theme(&mut self, ctx: &egui::Context, choice: ThemeChoice) {
+        self.theme_choice = choice;
+        choice.save();
+        self.dark = resolve_dark(ctx, choice);
+        theme::apply(ctx, self.dark);
+    }
+
+    /// Applies and saves a language.
+    fn set_language(&mut self, ctx: &egui::Context, lang: Lang) {
+        i18n::set_lang(lang);
+        i18n::save(lang);
+        // Status headings come from the platform layer; reload them.
+        self.refresh_status(ctx);
+    }
+
+    fn settings_page(&mut self, ui: &mut Ui) {
+        let p = self.pal();
+        Self::page_header(
+            ui,
+            &p,
+            ts("Settings", "Ayarlar"),
+            ts("Choose how NetFix looks and which language it speaks.", "NetFix'in görünümünü ve dilini seçin."),
+        );
+
+        // Appearance
+        let os = netfix::os_name();
+        let themes = [
+            (
+                ThemeChoice::System,
+                ts("System", "Sistem"),
+                t!("follows {os}", "{os} ile aynı"),
+                ts("Switches automatically with your operating system's light/dark setting.", "İşletim sisteminizin açık/koyu ayarıyla otomatik değişir."),
+            ),
+            (
+                ThemeChoice::Light,
+                ts("Light", "Açık"),
+                ts("bright", "aydınlık").to_string(),
+                ts("Dark text on a light background.", "Açık zemin üzerinde koyu yazı."),
+            ),
+            (
+                ThemeChoice::Dark,
+                ts("Dark", "Koyu"),
+                ts("easy on the eyes", "göz yormaz").to_string(),
+                ts("Light text on a dark background.", "Koyu zemin üzerinde açık yazı."),
+            ),
+        ];
+        let mut new_theme = None;
+        theme::card(ui, &p, |ui| {
+            theme::card_title(ui, "🎨", ts("Appearance", "Görünüm"));
+            ui.add_space(4.0);
+            ui.columns(3, |cols| {
+                for (col, (choice, title, sub, desc)) in cols.iter_mut().zip(themes) {
+                    if theme::option_tile(col, &p, self.theme_choice == choice, title, &sub, desc).clicked() {
+                        new_theme = Some(choice);
+                    }
                 }
-                .min_size(egui::vec2(w, 30.0));
-                if ui.add(b).clicked() && !selected {
-                    chosen = Some(lang);
-                }
-            }
+            });
         });
-        if let Some(lang) = chosen {
-            i18n::set_lang(lang);
-            i18n::save(lang);
-            // Status headings come from the platform layer; reload them.
-            self.refresh_status(ui.ctx());
+        if let Some(choice) = new_theme.filter(|c| *c != self.theme_choice) {
+            self.set_theme(ui.ctx(), choice);
         }
+        ui.add_space(4.0);
+
+        // Language
+        let current = i18n::lang();
+        let mut new_lang = None;
+        let p = self.pal();
+        theme::card(ui, &p, |ui| {
+            theme::card_title(ui, "🌍", ts("Language", "Dil"));
+            ui.add_space(4.0);
+            ui.columns(2, |cols| {
+                let langs = [
+                    (Lang::En, "English", "en"),
+                    (Lang::Tr, "Türkçe", "tr"),
+                ];
+                for (col, (lang, name, code)) in cols.iter_mut().zip(langs) {
+                    let desc = match lang {
+                        Lang::En => "Default language.",
+                        Lang::Tr => "Arayüzü Türkçe gösterir.",
+                    };
+                    if theme::option_tile(col, &p, lang == current, name, code, desc).clicked() {
+                        new_lang = Some(lang);
+                    }
+                }
+            });
+            ui.label(
+                RichText::new(ts(
+                    "Also used by the command line (netfix). Override it there with --lang en|tr.",
+                    "Komut satırı (netfix) da bu dili kullanır. Orada --lang en|tr ile değiştirebilirsiniz.",
+                ))
+                .size(12.5)
+                .color(p.weak),
+            );
+        });
+        if let Some(lang) = new_lang.filter(|l| *l != current) {
+            self.set_language(ui.ctx(), lang);
+        }
+        ui.add_space(4.0);
+
+        // Where settings live
+        let p = self.pal();
+        // Short form (%APPDATA%\netfix, ~/.config/netfix): readable, and it
+        // doesn't show the user name in screenshots.
+        let dir = if cfg!(windows) {
+            r"%APPDATA%\netfix"
+        } else if cfg!(target_os = "macos") {
+            "~/Library/Application Support/netfix"
+        } else {
+            "~/.config/netfix"
+        };
+        egui::Frame::new()
+            .fill(p.accent_soft)
+            .corner_radius(10)
+            .inner_margin(Margin::symmetric(14, 10))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(
+                    RichText::new(t!(
+                        "ℹ  Your choices are saved on this computer only, in {dir}",
+                        "ℹ  Seçimleriniz yalnızca bu bilgisayarda saklanır: {dir}"
+                    ))
+                    .size(13.0),
+                );
+            });
     }
 
     fn status_bar(&mut self, ui: &mut Ui) {
@@ -466,6 +588,28 @@ impl NetFixApp {
             self.toast = None;
         }
         ui.add_space(6.0);
+    }
+
+    /// Opens a link in the desktop user's browser (the app itself runs
+    /// elevated); on failure copies it to the clipboard and says so.
+    fn open_link(&mut self, ctx: &egui::Context, url: &str) {
+        if let Err(e) = netfix::open_url(url) {
+            ctx.copy_text(url.to_string());
+            let e = clean(&format!("{e:#}"));
+            self.toast = Some(Toast {
+                ok: false,
+                text: t!(
+                    "Couldn't open the browser ({e}). The link was copied to the clipboard.",
+                    "Tarayıcı açılamadı ({e}). Bağlantı panoya kopyalandı."
+                ),
+                since: Instant::now(),
+            });
+        }
+    }
+
+    fn copied(&mut self, ctx: &egui::Context, text: String, msg: &str) {
+        ctx.copy_text(text);
+        self.toast = Some(Toast { ok: true, text: msg.to_string(), since: Instant::now() });
     }
 
     fn page_header(ui: &mut Ui, p: &Palette, title: &str, subtitle: &str) {
@@ -1194,6 +1338,305 @@ impl NetFixApp {
             }
         });
     }
+    // ------------------------------------------------------------ about page
+
+    fn about_page(&mut self, ui: &mut Ui) {
+        let p = self.pal();
+        let ctx = ui.ctx().clone();
+        let issues = format!("{}/issues", third_party::REPOSITORY_URL);
+
+        // Hero: name, version, tagline and links.
+        let mut open: Option<String> = None;
+        egui::Frame::new()
+            .fill(p.accent_soft)
+            .stroke(Stroke::new(1.0, p.accent.gamma_multiply(0.45)))
+            .corner_radius(16)
+            .inner_margin(Margin::same(22))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                    ui.horizontal(|ui| {
+                        egui::Frame::new()
+                            .fill(p.accent)
+                            .corner_radius(14)
+                            .inner_margin(Margin::symmetric(14, 8))
+                            .show(ui, |ui| {
+                                ui.label(RichText::new("⚡").size(30.0).color(Color32::WHITE));
+                            });
+                        ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing.y = 2.0;
+                            ui.label(RichText::new("NetFix").size(26.0).family(crate::fonts::semibold()));
+                            let v = env!("CARGO_PKG_VERSION");
+                            let os = netfix::os_name();
+                            ui.label(RichText::new(t!("Version {v} · {os}", "Sürüm {v} · {os}")).color(p.weak));
+                        });
+                    });
+                    ui.label(ts(
+                        "Flush DNS, renew your IP address, switch DNS servers, manage the system proxy and find the clearest Wi-Fi channel. Free and open source.",
+                        "DNS önbelleğini temizleyin, IP adresini yenileyin, DNS sunucusunu değiştirin, sistem proxy'sini yönetin ve en boş Wi-Fi kanalını bulun. Ücretsiz ve açık kaynak.",
+                    ));
+                    ui.add_space(2.0);
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
+                        let links = [
+                            (ts("Source code", "Kaynak kod"), third_party::REPOSITORY_URL),
+                            (ts("Privacy policy", "Gizlilik politikası"), third_party::PRIVACY_URL),
+                            (ts("Report an issue", "Sorun bildir"), issues.as_str()),
+                        ];
+                        for (label, url) in links {
+                            let b = theme::secondary_button(&p, label).min_size(egui::vec2(0.0, 34.0));
+                            if ui.add(b).on_hover_text(url).clicked() {
+                                open = Some(url.to_string());
+                            }
+                        }
+                        let b = theme::coffee_button(&p, ts("☕  Buy me a coffee", "☕  Bana bir kahve ısmarla")).min_size(egui::vec2(0.0, 34.0));
+                        if ui.add(b).on_hover_text(netfix::DONATE_URL).clicked() {
+                            open = Some(netfix::DONATE_URL.to_string());
+                        }
+                    });
+                });
+            });
+        ui.add_space(4.0);
+
+        // Privacy.
+        theme::card(ui, &p, |ui| {
+            theme::card_title(ui, "🔒", ts("Privacy", "Gizlilik"));
+            ui.label(RichText::new(ts(
+                "NetFix works entirely on your computer: no account, no telemetry, no analytics. It doesn't send your data anywhere; links open only when you click them.",
+                "NetFix tamamen bilgisayarınızda çalışır: hesap, telemetri veya analiz yok. Verilerinizi hiçbir yere göndermez; bağlantılar yalnızca siz tıkladığınızda açılır.",
+            )).color(p.weak));
+            ui.add_space(2.0);
+            if ui.add(theme::secondary_button(&p, ts("Privacy policy", "Gizlilik politikası")).min_size(egui::vec2(0.0, 32.0))).clicked() {
+                open = Some(third_party::PRIVACY_URL.to_string());
+            }
+        });
+        ui.add_space(4.0);
+
+        // NetFix's own license.
+        theme::card(ui, &p, |ui| {
+            theme::card_title(ui, "📄", ts("License", "Lisans"));
+            ui.label(RichText::new(ts(
+                "NetFix is free and open-source software under the MIT License.",
+                "NetFix, MIT Lisansı ile yayımlanan ücretsiz ve açık kaynaklı bir yazılımdır.",
+            )).color(p.weak));
+            egui::CollapsingHeader::new(RichText::new(ts("Show the full license text", "Lisans metninin tamamını göster")).color(p.accent))
+                .id_salt("app_license")
+                .show(ui, |ui| Self::license_text_box(ui, &p, "app_license_text", third_party::APP_LICENSE_TEXT));
+        });
+        ui.add_space(4.0);
+
+        // Third-party components.
+        theme::card(ui, &p, |ui| self.licenses_card(ui, &p, &mut open));
+
+        if let Some(url) = open {
+            self.open_link(&ctx, &url);
+        }
+    }
+
+    /// Scrollable, selectable monospace license text.
+    fn license_text_box(ui: &mut Ui, p: &Palette, id: impl std::hash::Hash + std::fmt::Debug, text: &str) {
+        egui::Frame::new()
+            .fill(p.input)
+            .stroke(Stroke::new(1.0, p.stroke))
+            .corner_radius(8)
+            .inner_margin(Margin::same(10))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ScrollArea::vertical().id_salt(id).max_height(260.0).auto_shrink([false, true]).show(ui, |ui| {
+                    ui.add(egui::Label::new(RichText::new(text.trim_end()).monospace()).selectable(true));
+                });
+            });
+    }
+
+    fn licenses_card(&mut self, ui: &mut Ui, p: &Palette, open: &mut Option<String>) {
+        let data = about_data();
+        let total = data.comps.len();
+        ui.horizontal(|ui| {
+            theme::card_title(ui, "📦", ts("Open source licenses", "Açık kaynak lisansları"));
+            if total > 0 {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let b = theme::secondary_button(p, ts("📋  Copy all notices", "📋  Tüm bildirimleri kopyala")).min_size(egui::vec2(0.0, 32.0));
+                    if ui.add(b).clicked() {
+                        self.copied(
+                            ui.ctx(),
+                            third_party::notices_text(),
+                            ts("License notices copied to the clipboard.", "Lisans bildirimleri panoya kopyalandı."),
+                        );
+                    }
+                });
+            }
+        });
+
+        if total == 0 {
+            ui.vertical_centered(|ui| {
+                ui.add_space(16.0);
+                ui.label(RichText::new("📦").size(30.0).color(p.weak));
+                ui.label(
+                    RichText::new(ts("License inventory not available in this build.", "Bu sürümde lisans listesi bulunmuyor."))
+                        .size(15.0)
+                        .family(crate::fonts::semibold()),
+                );
+                ui.label(RichText::new(ts(
+                    "The licenses of the components NetFix uses are listed in its source repository.",
+                    "NetFix'in kullandığı bileşenlerin lisansları kaynak kod deposunda yer alır.",
+                )).color(p.weak));
+                ui.add_space(16.0);
+            });
+            return;
+        }
+
+        ui.label(RichText::new(t!(
+            "NetFix includes {total} third-party components. Each is distributed under its own license.",
+            "NetFix, {total} üçüncü taraf bileşen içerir. Her biri kendi lisansıyla dağıtılır."
+        )).color(p.weak));
+
+        // License summary chips (click to filter).
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
+            const TOP: usize = 6;
+            for (license, n) in data.counts.iter().take(TOP) {
+                let selected = self.about_query.trim().eq_ignore_ascii_case(license);
+                let resp = theme::count_chip(ui, p, license, *n, selected)
+                    .on_hover_text(ts("Show only these components", "Yalnızca bu bileşenleri göster"));
+                if resp.clicked() {
+                    self.about_query = if selected { String::new() } else { license.clone() };
+                }
+            }
+            let rest = data.counts.len().saturating_sub(TOP);
+            if rest > 0 {
+                let n: usize = data.counts.iter().skip(TOP).map(|(_, n)| n).sum();
+                ui.label(RichText::new(t!("+{rest} other licenses ({n})", "+{rest} diğer lisans ({n})")).size(12.5).color(p.weak));
+            }
+        });
+        ui.add_space(2.0);
+
+        ui.horizontal(|ui| {
+            let w = (ui.available_width() - 150.0).clamp(200.0, 420.0);
+            ui.add(
+                egui::TextEdit::singleline(&mut self.about_query)
+                    .hint_text(ts("🔍  Search by name, license or version", "🔍  Ad, lisans veya sürüme göre ara"))
+                    .desired_width(w)
+                    .margin(Margin::symmetric(10, 8)),
+            );
+            if !self.about_query.is_empty()
+                && ui.add(theme::secondary_button(p, ts("Clear", "Temizle")).min_size(egui::vec2(0.0, 32.0))).clicked()
+            {
+                self.about_query.clear();
+            }
+        });
+
+        let shown: Vec<(usize, &'static Component)> =
+            data.comps.iter().copied().enumerate().filter(|(_, c)| c.matches(&self.about_query)).collect();
+        if shown.len() != total {
+            let n = shown.len();
+            ui.label(RichText::new(t!("{n} of {total} components", "{total} bileşenden {n} tanesi")).size(12.5).color(p.weak));
+        }
+        if shown.is_empty() {
+            ui.label(RichText::new(ts("No matching components.", "Eşleşen bileşen yok.")).color(p.weak));
+            return;
+        }
+
+        ui.spacing_mut().item_spacing.y = 2.0;
+        for (idx, c) in shown {
+            self.component_row(ui, p, idx, c, open);
+        }
+    }
+
+    /// One component: a clickable summary row and, when expanded, its details.
+    /// Collapsed rows are a single painted line, so hundreds stay cheap.
+    fn component_row(&mut self, ui: &mut Ui, p: &Palette, idx: usize, c: &'static Component, open: &mut Option<String>) {
+        let expanded = self.about_open.contains(&idx);
+        let w = ui.available_width();
+        let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, 36.0), egui::Sense::click());
+        if ui.is_rect_visible(rect) {
+            let painter = ui.painter();
+            if expanded {
+                painter.rect_filled(rect, 8, p.accent_soft);
+            } else if resp.hovered() {
+                painter.rect_filled(rect, 8, p.card_hover);
+            }
+            let y = rect.center().y;
+            theme::paint_chevron(painter, egui::pos2(rect.left() + 14.0, y), expanded, if expanded { p.accent } else { p.weak });
+            let pill_left = theme::paint_license_pill(painter, p, rect.right() - 8.0, y, &c.license, w * 0.45);
+            let mut job = egui::text::LayoutJob::default();
+            job.append(&c.name, 0.0, egui::TextFormat::simple(egui::FontId::new(14.0, crate::fonts::semibold()), p.text));
+            job.append(&c.version, 8.0, egui::TextFormat::simple(egui::FontId::proportional(13.0), p.weak));
+            job.wrap = egui::text::TextWrapping::truncate_at_width((pill_left - rect.left() - 40.0).max(40.0));
+            let g = painter.layout_job(job);
+            painter.galley(egui::pos2(rect.left() + 28.0, y - g.size().y / 2.0), g, p.text);
+        }
+        if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+            if expanded {
+                self.about_open.remove(&idx);
+            } else {
+                self.about_open.insert(idx);
+            }
+        }
+        if !expanded {
+            return;
+        }
+
+        let mut copy: Option<String> = None;
+        egui::Frame::new()
+            .fill(p.card_hover)
+            .corner_radius(10)
+            .inner_margin(Margin::same(12))
+            .outer_margin(Margin { left: 20, right: 0, top: 2, bottom: 8 })
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.spacing_mut().item_spacing.y = 6.0;
+                egui::Grid::new(("component_meta", idx)).num_columns(2).spacing([14.0, 4.0]).show(ui, |ui| {
+                    ui.label(RichText::new(ts("License", "Lisans")).color(p.weak));
+                    ui.add(egui::Label::new(RichText::new(&c.license).family(crate::fonts::semibold())).selectable(true));
+                    ui.end_row();
+                    if !c.url.is_empty() {
+                        ui.label(RichText::new(ts("Project page", "Proje sayfası")).color(p.weak));
+                        if theme::link(ui, p, &c.url).on_hover_text(&c.url).clicked() {
+                            *open = Some(c.url.clone());
+                        }
+                        ui.end_row();
+                    }
+                    if !c.platforms.is_empty() && c.platforms.len() < 3 {
+                        ui.label(RichText::new(ts("Used on", "Kullanıldığı yer")).color(p.weak));
+                        let names: Vec<&str> = c
+                            .platforms
+                            .iter()
+                            .map(|p| match p.as_str() {
+                                "windows" => "Windows",
+                                "macos" => "macOS",
+                                "linux" => "Linux",
+                                other => other,
+                            })
+                            .collect();
+                        ui.label(names.join(", "));
+                        ui.end_row();
+                    }
+                });
+                if !c.note.is_empty() {
+                    ui.label(RichText::new(&c.note).size(13.0).color(p.weak));
+                }
+                if c.texts.is_empty() {
+                    ui.label(RichText::new(ts(
+                        "No license file is included; see the project page.",
+                        "Lisans dosyası eklenmemiş; proje sayfasına bakın.",
+                    )).size(13.0).color(p.weak));
+                }
+                for (ti, t) in c.texts.iter().enumerate() {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(&t.title).family(crate::fonts::semibold()));
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            if ui.small_button(ts("📋 Copy", "📋 Kopyala")).clicked() {
+                                copy = Some(t.text.to_string());
+                            }
+                        });
+                    });
+                    Self::license_text_box(ui, p, ("component_license", idx, ti), t.text);
+                }
+            });
+        if let Some(text) = copy {
+            self.copied(ui.ctx(), text, ts("License text copied to the clipboard.", "Lisans metni panoya kopyalandı."));
+        }
+    }
 }
 
 impl eframe::App for NetFixApp {
@@ -1201,6 +1644,13 @@ impl eframe::App for NetFixApp {
         self.poll();
         if self.busy.is_some() || self.status_loading || self.wifi_scanning {
             ui.ctx().request_repaint_after(Duration::from_millis(100));
+        }
+        if self.theme_choice == ThemeChoice::System {
+            let d = resolve_dark(ui.ctx(), ThemeChoice::System);
+            if d != self.dark {
+                self.dark = d;
+                theme::apply(ui.ctx(), d);
+            }
         }
         self.sidebar(ui);
         self.status_bar(ui);
@@ -1219,6 +1669,8 @@ impl eframe::App for NetFixApp {
                         Page::Proxy => self.proxy_page(ui),
                         Page::Wifi => self.wifi_page(ui),
                         Page::Log => self.log_page(ui),
+                        Page::Settings => self.settings_page(ui),
+                        Page::About => self.about_page(ui),
                     }
                 });
             });

@@ -1,14 +1,16 @@
-//! netfix command-line interface. Requires administrator/root rights.
+//! netfix command-line interface. Network commands require administrator/root
+//! rights; `about` and `licenses` don't.
 
 use clap::{Parser, Subcommand};
-use netfix::{elevate, i18n, wifi, Action, DnsProvider, ProxyConfig};
+use netfix::{elevate, i18n, third_party, wifi, Action, DnsProvider, ProxyConfig};
+use std::io::Write;
 
 #[derive(Parser)]
 #[command(
     name = "netfix",
     version,
     about = "Flush DNS, renew your IP, switch DNS providers, manage the system proxy and find the clearest Wi-Fi channel",
-    after_help = "For the graphical app, run netfix-gui. All commands require administrator/root rights.\n\
+    after_help = "For the graphical app, run netfix-gui. Network commands need administrator/root rights; about and licenses don't.\n\
                   Output language: --lang en|tr or the NETFIX_LANG environment variable (default: en).\n\n\
                   Enjoying NetFix? Buy me a coffee: https://buymeacoffee.com/berksemerci"
 )]
@@ -54,11 +56,16 @@ enum Cmd {
     Status,
     /// Scan nearby Wi-Fi networks and recommend the clearest channel
     Wifi,
+    /// Show the version, license and project links
+    About,
+    /// Show NetFix's license and third-party notices
+    Licenses,
 }
 
 impl Cmd {
     /// The network action for this command (`None` for the Wi-Fi scan,
-    /// which returns structured data rather than a log).
+    /// which returns structured data rather than a log, and for the
+    /// read-only `about` / `licenses`).
     fn into_action(self) -> Option<Action> {
         Some(match self {
             Cmd::Flush => Action::FlushDns,
@@ -69,7 +76,7 @@ impl Cmd {
             Cmd::ProxySet { host, port, bypass } => Action::SetProxy(ProxyConfig { host, port, bypass }),
             Cmd::ProxyClear => Action::ClearProxy,
             Cmd::Status => Action::Status,
-            Cmd::Wifi => return None,
+            Cmd::Wifi | Cmd::About | Cmd::Licenses => return None,
         })
     }
 }
@@ -93,6 +100,52 @@ fn wifi_command() {
     }
 }
 
+/// Prints to stdout, ignoring a closed pipe (e.g. `netfix licenses | more`).
+fn print_out(text: &str) {
+    let mut out = std::io::stdout().lock();
+    let _ = out.write_all(text.as_bytes()).and_then(|()| out.flush());
+}
+
+fn about_command() {
+    let v = env!("CARGO_PKG_VERSION");
+    let n = third_party::components().len();
+    let issues = format!("{}/issues", third_party::REPOSITORY_URL);
+    let rows = [
+        (netfix::ts("License", "Lisans"), format!("{} ({})", third_party::APP_LICENSE, netfix::ts("free and open source", "ücretsiz ve açık kaynak"))),
+        (
+            netfix::ts("Third-party", "Üçüncü taraf"),
+            netfix::t!(
+                "{n} components, each under its own license (netfix licenses)",
+                "{n} bileşen, her biri kendi lisansıyla (netfix licenses)"
+            ),
+        ),
+        (netfix::ts("Source code", "Kaynak kod"), third_party::REPOSITORY_URL.to_string()),
+        (netfix::ts("Report an issue", "Sorun bildir"), issues),
+        (netfix::ts("Privacy policy", "Gizlilik politikası"), third_party::PRIVACY_URL.to_string()),
+        (netfix::ts("Buy me a coffee", "Kahve ısmarla"), netfix::DONATE_URL.to_string()),
+    ];
+    let w = rows.iter().map(|(k, _)| k.chars().count()).max().unwrap_or(0);
+    let mut out = format!(
+        "NetFix {v} ({})\n{}\n\n",
+        netfix::os_name(),
+        netfix::ts(
+            "Flush DNS, renew your IP, switch DNS providers, manage the system proxy and find the clearest Wi-Fi channel.",
+            "DNS önbelleğini temizleyin, IP adresini yenileyin, DNS sağlayıcısını değiştirin, sistem proxy'sini yönetin ve en boş Wi-Fi kanalını bulun."
+        )
+    );
+    for (k, val) in rows {
+        out.push_str(&format!("  {k:<w$}  {val}\n"));
+    }
+    out.push_str(&format!(
+        "\n{}\n",
+        netfix::ts(
+            "NetFix works entirely on your computer: no account, no telemetry, no analytics.",
+            "NetFix tamamen bilgisayarınızda çalışır: hesap, telemetri veya analiz yok."
+        )
+    ));
+    print_out(&out);
+}
+
 fn main() {
     let cli = Cli::parse();
     // --lang wins; otherwise NETFIX_LANG / saved preference / English.
@@ -101,6 +154,13 @@ fn main() {
         None => {
             i18n::init();
         }
+    }
+
+    // Read-only commands work without administrator rights.
+    match cli.command {
+        Cmd::About => return about_command(),
+        Cmd::Licenses => return print_out(&third_party::notices_text()),
+        _ => {}
     }
 
     if !elevate::is_elevated() {

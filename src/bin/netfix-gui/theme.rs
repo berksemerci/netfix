@@ -552,3 +552,82 @@ pub fn load_legend(ui: &mut Ui, p: &Palette) {
         }
     });
 }
+
+// ------------------------------------------------------------- About widgets
+
+/// Small sidebar button ("ℹ About"), highlighted while its page is open.
+pub fn small_nav_button(p: &Palette, text: &str, selected: bool) -> Button<'static> {
+    let (fg, fill, stroke) = if selected {
+        (p.accent, p.accent_soft, Stroke::new(1.0, p.accent.gamma_multiply(0.6)))
+    } else {
+        (p.text, p.card_hover, Stroke::new(1.0, p.stroke))
+    };
+    Button::new(RichText::new(text.to_string()).size(12.5).color(fg).family(crate::fonts::semibold()))
+        .fill(fill)
+        .stroke(stroke)
+        .corner_radius(8)
+        .min_size(Vec2::new(0.0, 22.0))
+}
+
+/// Accent-colored clickable text (links are opened by the caller).
+pub fn link(ui: &mut Ui, p: &Palette, text: &str) -> Response {
+    let resp = ui.add(egui::Label::new(RichText::new(text).color(p.accent)).sense(Sense::click()).truncate());
+    if resp.hovered() {
+        let r = resp.rect;
+        ui.painter().hline(r.x_range(), r.bottom() - 1.0, Stroke::new(1.0, p.accent));
+    }
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// Clickable chip "label ×count" (license summary).
+pub fn count_chip(ui: &mut Ui, p: &Palette, label: &str, count: usize, selected: bool) -> Response {
+    let font = FontId::new(12.5, crate::fonts::semibold());
+    let label_g = ui.painter().layout_no_wrap(label.to_string(), font.clone(), if selected { Color32::WHITE } else { p.text });
+    let count_g = ui.painter().layout_no_wrap(
+        format!("×{count}"),
+        FontId::new(12.5, FontFamily::Proportional),
+        if selected { Color32::WHITE } else { p.weak },
+    );
+    let size = Vec2::new(label_g.size().x + count_g.size().x + 30.0, 28.0);
+    let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
+    let fill = if selected {
+        p.accent
+    } else if resp.hovered() {
+        p.stroke
+    } else {
+        p.card_hover
+    };
+    let painter = ui.painter();
+    painter.rect_filled(rect, 255, fill);
+    if !selected {
+        painter.rect_stroke(rect, 255, Stroke::new(1.0, p.stroke), StrokeKind::Inside);
+    }
+    let y = rect.center().y;
+    let lx = rect.left() + 12.0;
+    painter.galley(Pos2::new(lx, y - label_g.size().y / 2.0), label_g.clone(), p.text);
+    painter.galley(Pos2::new(lx + label_g.size().x + 6.0, y - count_g.size().y / 2.0), count_g, p.weak);
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// Paints a right-aligned license pill ending at `right` (vertical center `y`),
+/// at most `max_w` wide. Returns its left edge.
+pub fn paint_license_pill(painter: &Painter, p: &Palette, right: f32, y: f32, text: &str, max_w: f32) -> f32 {
+    let mut job = LayoutJob::simple_singleline(text.to_string(), FontId::new(12.0, crate::fonts::semibold()), p.accent);
+    job.wrap = TextWrapping::truncate_at_width((max_w - 20.0).max(20.0));
+    let g = painter.layout_job(job);
+    let rect = Rect::from_min_max(Pos2::new(right - g.size().x - 20.0, y - 11.0), Pos2::new(right, y + 11.0));
+    painter.rect_filled(rect, 255, soft(p.accent));
+    painter.galley(Pos2::new(rect.left() + 10.0, y - g.size().y / 2.0), g, p.accent);
+    rect.left()
+}
+
+/// Paints a small disclosure triangle (right when closed, down when open).
+pub fn paint_chevron(painter: &Painter, center: Pos2, open: bool, color: Color32) {
+    let s = 4.5;
+    let pts = if open {
+        vec![center + Vec2::new(-s, -s * 0.55), center + Vec2::new(s, -s * 0.55), center + Vec2::new(0.0, s * 0.75)]
+    } else {
+        vec![center + Vec2::new(-s * 0.55, -s), center + Vec2::new(s * 0.75, 0.0), center + Vec2::new(-s * 0.55, s)]
+    };
+    painter.add(egui::Shape::convex_polygon(pts, color, Stroke::NONE));
+}

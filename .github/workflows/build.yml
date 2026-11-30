@@ -39,6 +39,17 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
+      - name: Fetch crates
+        run: cargo fetch --locked
+
+      # Fails when third_party/notices.json is stale or a linked crate has an
+      # unknown or copyleft license (see THIRD_PARTY_NOTICES.md).
+      - name: Check third-party licenses
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then py=python; else py=python3; fi
+          "$py" scripts/third_party.py --check --no-fetch
+
       - name: Install Linux build dependencies
         if: runner.os == 'Linux'
         run: |
@@ -63,6 +74,9 @@ jobs:
           $name = "netfix-${{ steps.ver.outputs.version }}-${{ matrix.name }}"
           New-Item -ItemType Directory -Force "dist/$name" | Out-Null
           Copy-Item target/release/netfix-gui.exe, target/release/netfix.exe, README.md, LICENSE "dist/$name/"
+          python scripts/third_party.py --text windows "dist/$name/THIRD_PARTY_NOTICES.txt"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item "dist/$name/THIRD_PARTY_NOTICES.txt" "dist/$name-THIRD_PARTY_NOTICES.txt"
           Compress-Archive -Path "dist/$name/*" -DestinationPath "dist/$name.zip"
 
       # ------------------------------------------------------------------ Linux
@@ -76,6 +90,8 @@ jobs:
           name="netfix-${{ steps.ver.outputs.version }}-${{ matrix.name }}"
           mkdir -p "dist/$name"
           cp target/release/netfix-gui target/release/netfix README.md LICENSE "dist/$name/"
+          python3 scripts/third_party.py --text linux "dist/$name/THIRD_PARTY_NOTICES.txt"
+          cp "dist/$name/THIRD_PARTY_NOTICES.txt" "dist/$name-THIRD_PARTY_NOTICES.txt"
           tar -C dist -czf "dist/$name.tar.gz" "$name"
 
       # ------------------------------------------------------------------ macOS
@@ -120,6 +136,8 @@ jobs:
           codesign --force --deep --sign - "$app"
           codesign --force --sign - "dist/$name/netfix"
           cp README.md LICENSE "dist/$name/"
+          python3 scripts/third_party.py --text macos "dist/$name/THIRD_PARTY_NOTICES.txt"
+          cp "dist/$name/THIRD_PARTY_NOTICES.txt" "dist/$name-THIRD_PARTY_NOTICES.txt"
           (cd dist && zip -qry "$name.zip" "$name")
 
       # ---------------------------------------------------------------- Publish
@@ -130,6 +148,7 @@ jobs:
           path: |
             dist/*.zip
             dist/*.tar.gz
+            dist/*-THIRD_PARTY_NOTICES.txt
           if-no-files-found: error
 
       - name: Attach to GitHub release (tags only)
@@ -139,3 +158,4 @@ jobs:
           files: |
             dist/*.zip
             dist/*.tar.gz
+            dist/*-THIRD_PARTY_NOTICES.txt
