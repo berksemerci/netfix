@@ -39,9 +39,10 @@ find the clearest Wi-Fi channel for your router.
 | 📶 **Wi-Fi channel advisor** | Scans nearby networks, scores every channel by interference and tells you which channel to set on your router. |
 | 📡 **Network status** | Shows interfaces, IP addresses, gateway, DNS servers and proxy settings at a glance. |
 | 📋 **Activity log** | The full output of every system command, ready to copy. |
-| 🌍 **English & Türkçe** | English by default. Switch the language from the sidebar and NetFix remembers your choice. |
-| 🖥️ **Native & lightweight** | A single small executable with no runtime to install. Comes with light and dark themes and uses native system fonts. |
+| 🌍 **English & Türkçe** | English by default. Switch the language under **Settings** and NetFix remembers your choice. |
+| 🖥️ **Native & lightweight** | A single small executable with no runtime to install. Light, dark or system theme, chosen under **Settings**, with native system fonts. |
 | ⌨️ **CLI included** | The `netfix` command does the same operations for scripts and remote sessions. |
+| 🔒 **Private by design** | Everything runs on your computer. There's no account, telemetry or update ping, and NetFix never contacts a server on its own. |
 
 ## Screenshots
 
@@ -61,6 +62,14 @@ find the clearest Wi-Fi channel for your router.
   <tr>
     <td align="center"><b>DNS Server</b>: one-click provider switch</td>
     <td align="center"><b>Light theme</b>, in Turkish</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/settings.png" alt="Settings page"></td>
+    <td width="50%"><img src="docs/screenshots/about.png" alt="About and licenses page"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Settings</b>: theme and language</td>
+    <td align="center"><b>About</b>: license, privacy and open source licenses</td>
   </tr>
 </table>
 
@@ -142,8 +151,20 @@ $ sudo netfix wifi
 | `netfix proxy-clear` | Remove the system proxy |
 | `netfix status` | Show the network status |
 | `netfix wifi` | Scan Wi-Fi and recommend the clearest channel |
+| `netfix about` | Version, license and project links (no admin rights needed) |
+| `netfix licenses` | NetFix's license and all third-party notices (no admin rights needed) |
 
 Add `--lang tr` to any command for Turkish output.
+
+## Privacy & open source
+
+- **No data leaves your computer.** NetFix has no telemetry, analytics or update check, and makes no network requests of its own. Wi-Fi scan results stay in memory. See the [Privacy Policy](PRIVACY.md).
+- **Free and open source** under the [MIT License](LICENSE).
+- **Third-party licenses:** every package ships the licenses of all bundled third-party software ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)). You can read them in three places:
+  - in the app under **About › Open source licenses**;
+  - in the `THIRD_PARTY_NOTICES.txt` file inside each package and on the release page;
+  - with `netfix licenses`.
+- **CI license check:** the build fails when a dependency has an unknown or copyleft license.
 
 ## Language
 
@@ -151,7 +172,7 @@ English is the default. NetFix picks the language in this order:
 
 1. The `--lang en|tr` option.
 2. The `NETFIX_LANG=en|tr` environment variable.
-3. The saved choice from the app's **EN / TR** switch:
+3. The choice saved under **Settings › Language** in the app:
    - **Windows:** `%APPDATA%\netfix`
    - **macOS:** `~/Library/Application Support/netfix`
    - **Linux:** `~/.config/netfix`
@@ -206,9 +227,11 @@ The output is `target/release/netfix-gui` (desktop app) and `target/release/netf
 
 - **Debug-only environment variables** (release builds ignore them):
   - `NETFIX_DEV_PREVIEW=1`: open the UI without elevating. Operations will fail.
-  - `NETFIX_DEV_PAGE=dns|proxy|wifi|log`: open that page first.
+  - `NETFIX_DEV_PAGE=dns|proxy|wifi|log|settings|about`: open that page first.
+  - `NETFIX_DEV_THEME=system|light|dark`: override the saved theme.
   - `NETFIX_DEV_WIFI_DEMO=1`: use sample Wi-Fi data instead of a real scan.
   - `NETFIX_DEV_SCREENSHOT=1`: show sample data everywhere, used for the screenshots above.
+- **Third-party inventory:** `python scripts/third_party.py` regenerates `third_party/notices.json` from `cargo metadata`. It is embedded in the app and shown under About. Use `--check` to verify it is up to date and copyleft-free (CI runs this). Use `--text <windows|macos|linux> <file>` to write the plain-text notices for one platform.
 - **CI:** [GitHub Actions](.github/workflows/build.yml) builds all three platforms on every push. A `v*` tag publishes a release.
 
 </details>
@@ -219,8 +242,12 @@ If NetFix saved you some time, consider buying me a coffee:
 
 <a href="https://buymeacoffee.com/berksemerci"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black" alt="Buy Me a Coffee"></a>
 
+You'll also find a *Buy me a coffee* button on the app's **About** page.
+
 Bug reports and feature requests are welcome in [Issues](https://github.com/berksemerci/netfix/issues).
 
 ## License
 
 NetFix is free and open-source software, released under the [MIT License](LICENSE). You can use, modify and share it, including commercially, as long as the copyright notice is kept.
+
+The packages also contain third-party Rust crates and fonts, each under its own permissive license. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for details and trademarks.
