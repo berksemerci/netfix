@@ -1,6 +1,6 @@
 [package]
 name = "netfix"
-version = "0.6.0"
+version = "0.7.0"
 edition = "2021"
 description = "Cross-platform network repair tool: flush DNS, renew IP, switch DNS, manage the proxy and find the clearest Wi-Fi channel"
 license = "MIT"
