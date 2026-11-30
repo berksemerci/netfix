@@ -7,6 +7,12 @@
 //! any network access. CI regenerates it and fails when it is out of date or
 //! when a component has an unknown or copyleft license.
 //!
+//! Schema 2 adds, per component, `used_under` (the license NetFix relies on
+//! when the expression offers a choice), `linkage` ("static",
+//! "toolchain-static" or "embedded-asset"), `copyright` (verbatim copyright
+//! lines) and `review` (why a manual review accepted it), plus a top-level
+//! `toolchain: {"rustc": "x.y.z"}`. Schema 1 files are still accepted.
+//!
 //! JSON schema (version 1):
 //! ```json
 //! {
@@ -36,6 +42,8 @@ pub const APP_LICENSE: &str = "MIT";
 pub const REPOSITORY_URL: &str = "https://github.com/berksemerci/netfix";
 /// Privacy policy (PRIVACY.md in the repository).
 pub const PRIVACY_URL: &str = "https://github.com/berksemerci/netfix/blob/main/PRIVACY.md";
+/// Third-party notices and license texts in the repository.
+pub const NOTICES_URL: &str = "https://github.com/berksemerci/netfix/blob/main/THIRD_PARTY_NOTICES.md";
 
 const NOTICES_JSON: &str = include_str!("../third_party/notices.json");
 
@@ -52,8 +60,19 @@ pub struct LicenseText {
 pub struct Component {
     pub name: String,
     pub version: String,
-    /// SPDX license expression, e.g. "MIT OR Apache-2.0".
+    /// Original SPDX license expression, e.g. "MIT OR Apache-2.0".
     pub license: String,
+    /// License(s) NetFix relies on when the expression offers a choice
+    /// (schema 2; empty in schema 1 inventories).
+    pub used_under: String,
+    /// How it reaches the binary: "static" (Rust crate compiled in),
+    /// "toolchain-static" (Rust std / compiler-builtins), "embedded-asset"
+    /// (fonts and icons embedded as data). Empty in schema 1.
+    pub linkage: String,
+    /// Copyright lines found in the component's license/NOTICE files.
+    pub copyright: Vec<String>,
+    /// Why a manual review accepted something about this component.
+    pub review: String,
     pub url: String,
     /// Platforms whose build contains it: "windows", "macos", "linux".
     pub platforms: Vec<String>,
@@ -73,7 +92,9 @@ impl Component {
         q.is_empty()
             || self.name.to_lowercase().contains(&q)
             || self.license.to_lowercase().contains(&q)
+            || self.used_under.to_lowercase().contains(&q)
             || self.version.contains(&q)
+            || self.copyright.iter().any(|c| c.to_lowercase().contains(&q))
     }
 }
 
@@ -114,7 +135,7 @@ fn leak_texts(root: &Value) -> Vec<&'static str> {
 /// Parses the notices JSON (see module docs). Returns `None` when malformed.
 pub fn parse(json: &str) -> Option<Vec<Component>> {
     let root: Value = serde_json::from_str(json).ok()?;
-    if root.get("schema").and_then(Value::as_u64) != Some(1) {
+    if !matches!(root.get("schema").and_then(Value::as_u64), Some(1 | 2)) {
         return None;
     }
     // Texts are embedded for the whole program lifetime; leaking them once
@@ -129,6 +150,14 @@ pub fn parse(json: &str) -> Option<Vec<Component>> {
             name: s(c, "name"),
             version: s(c, "version"),
             license: s(c, "license"),
+            used_under: s(c, "used_under"),
+            linkage: s(c, "linkage"),
+            review: s(c, "review"),
+            copyright: c
+                .get("copyright")
+                .and_then(Value::as_array)
+                .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
+                .unwrap_or_default(),
             url: s(c, "url"),
             note: s(c, "note"),
             platforms: c
@@ -154,6 +183,16 @@ pub fn parse(json: &str) -> Option<Vec<Component>> {
     Some(out)
 }
 
+/// Rust toolchain version the inventory was audited for (schema 2).
+pub fn toolchain() -> Option<&'static str> {
+    static TC: OnceLock<Option<String>> = OnceLock::new();
+    TC.get_or_init(|| {
+        let root: Value = serde_json::from_str(NOTICES_JSON).ok()?;
+        root.get("toolchain")?.get("rustc")?.as_str().map(str::to_string)
+    })
+    .as_deref()
+}
+
 /// Full plain-text notices for this platform: NetFix's license followed by
 /// every component and its license texts (CLI `netfix licenses`, packages).
 pub fn notices_text() -> String {
@@ -167,14 +206,24 @@ pub fn notices_text() -> String {
         APP_LICENSE_TEXT.trim_end()
     ));
     out.push_str(&format!(
-        "\n{}\nThird-party software ({} components, {})\n{}\n",
+        "\n{}\nThird-party software ({} components, {}{})\n{}\n",
         "=".repeat(78),
         comps.len(),
         current_platform(),
+        toolchain().map(|v| format!(", Rust {v}")).unwrap_or_default(),
         "=".repeat(78)
     ));
     for c in comps {
         out.push_str(&format!("\n{} {} — {}\n", c.name, c.version, c.license));
+        if !c.used_under.is_empty() && c.used_under != c.license {
+            out.push_str(&format!("Used under: {}\n", c.used_under));
+        }
+        if !c.linkage.is_empty() {
+            out.push_str(&format!("Linkage: {}\n", c.linkage));
+        }
+        for line in &c.copyright {
+            out.push_str(&format!("{line}\n"));
+        }
         if !c.url.is_empty() {
             out.push_str(&format!("{}\n", c.url));
         }
@@ -220,6 +269,19 @@ mod tests {
 
     #[test]
     fn rejects_unknown_schema() {
-        assert!(parse(r#"{"schema":2,"texts":[],"components":[]}"#).is_none());
+        assert!(parse(r#"{"schema":3,"texts":[],"components":[]}"#).is_none());
+    }
+
+    #[test]
+    fn parses_schema_2_fields() {
+        let json = r#"{"schema":2,"toolchain":{"rustc":"1.100.1"},"texts":["T"],"components":[
+            {"name":"self_cell","version":"1.3.0","license":"Apache-2.0 OR GPL-2.0-only",
+             "used_under":"Apache-2.0","linkage":"static","copyright":["Copyright (c) 2021 Example"],
+             "review":"dual-licensed","texts":[{"title":"LICENSE-APACHE","id":0}]}]}"#;
+        let v = parse(json).unwrap();
+        assert_eq!(v[0].used_under, "Apache-2.0");
+        assert_eq!(v[0].linkage, "static");
+        assert_eq!(v[0].copyright, vec!["Copyright (c) 2021 Example".to_string()]);
+        assert!(v[0].matches("example"), "copyright lines are searchable");
     }
 }

@@ -60,7 +60,7 @@ pub fn palette(dark: bool) -> Palette {
             card_hover: Color32::from_rgb(0xF7, 0xF9, 0xFC),
             stroke: Color32::from_rgb(0xE1, 0xE5, 0xEE),
             text: Color32::from_rgb(0x1A, 0x1E, 0x2A),
-            weak: Color32::from_rgb(0x6A, 0x72, 0x86),
+            weak: Color32::from_rgb(0x5C, 0x64, 0x78),
             accent: Color32::from_rgb(0x3B, 0x6E, 0xF5),
             accent_soft: Color32::from_rgba_unmultiplied(0x3B, 0x6E, 0xF5, 26),
             success: Color32::from_rgb(0x15, 0xA3, 0x62),
@@ -287,30 +287,25 @@ pub fn option_tile(ui: &mut Ui, p: &Palette, selected: bool, title: &str, sub: &
         .on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-/// Generates the window icon: a rounded accent square with a white ring.
+/// Window/taskbar icon: the NetFix logo, rendered by scripts/make_icons.py.
 pub fn app_icon() -> egui::IconData {
-    const N: u32 = 64;
-    let mut rgba = Vec::with_capacity((N * N * 4) as usize);
-    let c = (N as f32 - 1.0) / 2.0;
-    for y in 0..N {
-        for x in 0..N {
-            let (fx, fy) = (x as f32 - c, y as f32 - c);
-            // Rounded square mask (radius 14).
-            let (qx, qy) = ((fx.abs() - (c - 14.0)).max(0.0), (fy.abs() - (c - 14.0)).max(0.0));
-            let inside = (qx * qx + qy * qy).sqrt() <= 14.0;
-            let d = (fx * fx + fy * fy).sqrt();
-            let px = if !inside {
-                [0, 0, 0, 0]
-            } else if (d - 17.0).abs() < 4.0 || d < 6.0 {
-                [255, 255, 255, 255]
-            } else {
-                let t = y as f32 / N as f32;
-                [(0x5B as f32 - 30.0 * t) as u8, (0x8C as f32 - 30.0 * t) as u8, 0xFF, 255]
-            };
-            rgba.extend_from_slice(&px);
-        }
-    }
-    egui::IconData { rgba, width: N, height: N }
+    const PNG: &[u8] = include_bytes!("../../../assets/icon/netfix-256.png");
+    eframe::icon_data::from_png_bytes(PNG).unwrap_or_default()
+}
+
+/// The NetFix logo as an image of `size` points (texture created once).
+pub fn logo(ui: &mut Ui, size: f32) -> egui::Response {
+    let id = egui::Id::unique("netfix_logo_texture");
+    let ctx = ui.ctx().clone();
+    let tex = ctx.data_mut(|d| d.get_temp::<egui::TextureHandle>(id)).unwrap_or_else(|| {
+        let icon = app_icon();
+        let img = egui::ColorImage::from_rgba_unmultiplied([icon.width as usize, icon.height as usize], &icon.rgba);
+        let opts = egui::TextureOptions { mipmap_mode: Some(egui::TextureFilter::Linear), ..egui::TextureOptions::LINEAR };
+        let t = ctx.load_texture("netfix_logo", img, opts);
+        ctx.data_mut(|d| d.insert_temp(id, t.clone()));
+        t
+    });
+    ui.add(egui::Image::new(egui::load::SizedTexture::new(tex.id(), Vec2::splat(size))))
 }
 
 // ------------------------------------------------------------- Wi-Fi widgets

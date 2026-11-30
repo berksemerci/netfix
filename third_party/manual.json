@@ -1,0 +1,559 @@
+{
+  "toolchain": {
+    "rustc": "1.100.1",
+    "channel_file": "rust-toolchain.toml",
+    "rustc_vV": "rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: x86_64-pc-windows-gnu\nrelease: 1.100.1\nLLVM version: 23.1.5"
+  },
+  "components": [
+    {
+      "name": "Rust standard library (core, alloc, std, panic_unwind, panic_abort, unwind, std_detect, windows_link, backtrace)",
+      "version": "1.100.1",
+      "license": "(MIT OR Apache-2.0) AND Unicode-3.0",
+      "used_under": "MIT AND Unicode-3.0",
+      "url": "https://github.com/rust-lang/rust/tree/1.100.1/library",
+      "platforms": [
+        "windows",
+        "linux",
+        "macos"
+      ],
+      "linkage": "toolchain-static",
+      "copyright": [
+        "Copyright (c) The Rust Project Contributors",
+        "Copyright (c) 2014 Alex Crichton",
+        "2019 The Crossbeam Project Developers",
+        "Copyright © 1991-2024 Unicode, Inc."
+      ],
+      "note": "rustc 1.100.1 (commit 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf, the commit tag 1.100.1 points to). In-tree crates are MIT OR Apache-2.0 per COPYRIGHT and REUSE.toml; library/core/src/unicode/unicode_data.rs is Unicode-3.0 (tables generated from Unicode data). 'Copyright (c) 2014 Alex Crichton' is backtrace-rs (submodule library/backtrace @ d902726a1dcdc1e1c66f73d1162181b5423c645b, compiled into std); '2019 The Crossbeam Project Developers' is the REUSE.toml SPDX-FileCopyrightText for library/std/src/sync/mpmc/**. std_detect (0.1.5) and windows_link are in-tree with the same license. The BSD-2-Clause Fuchsia file (library/std/src/sys/sync/mutex/fuchsia.rs) is only compiled for Fuchsia and is not in NetFix.",
+      "texts": [
+        {
+          "title": "Rust COPYRIGHT",
+          "path": "licenses/rust/1.100.1/COPYRIGHT"
+        },
+        {
+          "title": "MIT License (Rust)",
+          "path": "licenses/rust/1.100.1/LICENSE-MIT"
+        },
+        {
+          "title": "Apache License 2.0 (Rust)",
+          "path": "licenses/rust/1.100.1/LICENSE-APACHE"
+        },
+        {
+          "title": "Unicode License v3 (Rust)",
+          "path": "licenses/rust/1.100.1/LICENSES/Unicode-3.0.txt"
+        },
+        {
+          "title": "backtrace-rs MIT License",
+          "path": "licenses/rust/1.100.1/backtrace-rs/LICENSE-MIT"
+        }
+      ]
+    },
+    {
+      "name": "compiler_builtins (incl. libm)",
+      "version": "0.1.160",
+      "license": "MIT AND Apache-2.0 WITH LLVM-exception AND (MIT OR Apache-2.0)",
+      "used_under": "MIT AND Apache-2.0 WITH LLVM-exception",
+      "url": "https://github.com/rust-lang/rust/tree/1.100.1/library/compiler-builtins",
+      "platforms": [
+        "windows",
+        "linux",
+        "macos"
+      ],
+      "linkage": "toolchain-static",
+      "copyright": [
+        "Copyright (c) 2009-2016 by the contributors listed in CREDITS.TXT",
+        "Copyright (c) 2018 Jorge Aparicio",
+        "Copyright © 2005-2020 Rich Felker, et al.",
+        "Copyright © 1993,2004 Sun Microsystems or",
+        "Copyright © 2003-2011 David Schultz or",
+        "Copyright © 2003-2009 Steven G. Kargl or",
+        "Copyright © 2003-2009 Bruce D. Evans or",
+        "Copyright © 2008 Stephen L. Moshier or",
+        "Copyright © 2017-2018 Arm Limited"
+      ],
+      "note": "Version from library/Cargo.lock and library/compiler-builtins/compiler-builtins/Cargo.toml at tag 1.100.1 (in-tree, publish = false). Its bundled math module is libm (MIT; partly derived from musl). The compiler-rt C objects it also contains are listed separately. The musl math copyright lines are verbatim from libm/LICENSE.txt, where they form one 'or' list.",
+      "texts": [
+        {
+          "title": "compiler-builtins LICENSE.txt",
+          "path": "licenses/rust/1.100.1/compiler-builtins/LICENSE.txt"
+        },
+        {
+          "title": "libm LICENSE.txt",
+          "path": "licenses/rust/1.100.1/compiler-builtins/libm-LICENSE.txt"
+        }
+      ]
+    },
+    {
+      "name": "LLVM compiler-rt builtins (C objects inside compiler_builtins)",
+      "version": "LLVM 23.1.5 (rust-lang/llvm-project 0a5579eb649d3634a9c30ac873300cc2944fa070)",
+      "license": "Apache-2.0 WITH LLVM-exception AND (NCSA OR MIT)",
+      "used_under": "Apache-2.0 WITH LLVM-exception AND MIT",
+      "url": "https://github.com/rust-lang/llvm-project/tree/0a5579eb649d3634a9c30ac873300cc2944fa070/compiler-rt",
+      "platforms": [
+        "windows",
+        "linux",
+        "macos"
+      ],
+      "linkage": "toolchain-static",
+      "copyright": [
+        "Copyright (c) 2009-2019 by the contributors listed in CREDITS.TXT",
+        "Copyright (c) 2009-2015 by the contributors listed in CREDITS.TXT"
+      ],
+      "note": "The installed sysroot's libcompiler_builtins rlib contains 33 (x86_64-pc-windows-gnu, x86_64-unknown-linux-gnu) / 37 (x86_64-apple-darwin) C objects compiled from compiler-rt (absvdi2.o, int_util.o, popcountdi2.o, ...); the linker only pulls in members that are referenced. src/llvm-project at tag 1.100.1 is the commit above; that the dist build compiled exactly these sources is inferred, not verifiable from the binary. Not inspected for x86_64-pc-windows-msvc or aarch64-apple-darwin (their rust-std is not installed locally). The LLVM exception waives Apache-2.0 sections 4(a), 4(b) and 4(d) for portions embedded in object code, so the notice is good practice rather than strictly required. Legacy code is NCSA OR MIT; MIT chosen.",
+      "texts": [
+        {
+          "title": "LLVM compiler-rt LICENSE.TXT",
+          "path": "licenses/rust/1.100.1/llvm-compiler-rt/LICENSE.TXT"
+        },
+        {
+          "title": "LLVM compiler-rt CREDITS.TXT",
+          "path": "licenses/rust/1.100.1/llvm-compiler-rt/CREDITS.TXT"
+        }
+      ]
+    },
+    {
+      "name": "hashbrown",
+      "version": "0.17.1",
+      "license": "MIT OR Apache-2.0",
+      "used_under": "MIT",
+      "url": "https://crates.io/crates/hashbrown/0.17.1",
+      "platforms": [
+        "windows",
+        "linux",
+        "macos"
+      ],
+      "linkage": "toolchain-static",
+      "copyright": [
+        "Copyright (c) 2016 Amanieu d'Antras"
+      ],
+      "note": "Statically linked from the Rust 1.100.1 sysroot (version from library/Cargo.lock at tag 1.100.1; crates.io checksum verified), not from NetFix's own Cargo.lock. Built without default features (no foldhash; the sysroot has no foldhash rlib).",
+      "texts": [
+        {
+          "title": "MIT License",
+          "path": "licenses/rust/1.100.1/deps/hashbrown-0.17.1/LICENSE-MIT"
+        },
+        {
+          "title": "Apache License 2.0",
+          "path": "licenses/rust/1.100.1/deps/hashbrown-0.17.1/LICENSE-APACHE"
+        }
+      ]
+    },
+    {
+      "name": "rustc-demangle",
+      "version": "0.1.28",
+      "license": "MIT OR Apache-2.0",
+      "used_under": "MIT",
+      "url": "https://crates.io/crates/rustc-demangle/0.1.28",
+      "platforms": [
+        "windows",
+        "linux",
+        "macos"
+      ],
+      "linkage": "toolchain-static",
+      "copyright": [
+        "Copyright (c) 2014 Alex Crichton"
+      ],
+      "note": "Statically linked from the Rust 1.100.1 sysroot (version from library/Cargo.lock at tag 1.100.1; crates.io checksum verified), not from NetFix's own Cargo.lock. Its Cargo.toml uses the legacy form \"MIT/Apache-2.0\".",
+      "texts": [
+        {
+          "title": "MIT License",
+          "path": "licenses/rust/1.100.1/deps/rustc-demangle-0.1.28/LICENSE-MIT"
+        },
+        {
+          "title": "Apache License 2.0",
+          "path": "licenses/rust/1.100.1/deps/rustc-demangle-0.1.28/LICENSE-APACHE"
+        }
+      ]
+    },
+    {
+      "name": "cfg-if",
+      "version": "1.0.4",
+      "license": "MIT OR Apache-2.0",
+      "used_under": "MIT",
+      "url": "https://crates.io/crates/cfg-if/1.0.4",
+      "platforms": [
+        "windows",
+        "linux",
+        "macos"
+      ],
+      "linkage": "toolchain-static",
+      "copyright": [
+        "Copyright (c) 2014 Alex Crichton"
+      ],
+      "note": "Statically linked from the Rust 1.100.1 sysroot (version from library/Cargo.lock at tag 1.100.1; crates.io checksum verified), not from NetFix's own Cargo.lock. A compile-time macro; listed because it is a std dependency in the sysroot.",
+      "texts": [
+        {
+          "title": "MIT License",
+          "path": "licenses/rust/1.100.1/deps/cfg-if-1.0.4/LICENSE-MIT"
+        },
+        {
+          "title": "Apache License 2.0",
+          "path": "licenses/rust/1.100.1/deps/cfg-if-1.0.4/LICENSE-APACHE"
+        }
+      ]
+    },
+    {
+      "name": "libc",
+      "version": "0.2.189",
+      "license": "MIT OR Apache-2.0",
+      "used_under": "MIT",
+      "url": "https://crates.io/crates/libc/0.2.189",
+      "platforms": [
+        "linux",
+        "macos"
+      ],
+      "linkage": "toolchain-static",
+      "copyright": [
+        "Copyright (c) The Rust Project Developers"
+      ],
+      "note": "Statically linked from the Rust 1.100.1 sysroot (version from library/Cargo.lock at tag 1.100.1; crates.io checksum verified), not from NetFix's own Cargo.lock. std, unwind, panic_unwind, panic_abort and std_detect use it on every target except windows-msvc.",
+      "texts": [
+        {
+          "title": "MIT License",
+          "path": "licenses/rust/1.100.1/deps/libc-0.2.189/LICENSE-MIT"
+        },
+        {
+          "title": "Apache License 2.0",
+          "path": "licenses/rust/1.100.1/deps/libc-0.2.189/LICENSE-APACHE"
+        }
+      ]
+    },
+    {
+      "name": "addr2line",
+      "version": "0.27.1",
+      "license": "Apache-2.0 OR MIT",
+      "used_under": "MIT",
+      "url": "https://crates.io/crates/addr2line/0.27.1",
+      "platforms": [
+        "linux",
+        "macos"
+      ],
+      "linkage": "toolchain-static",
+      "copyright": [
+        "Copyright (c) 2016-2018 The gimli Developers"
+      ],
+      "note": "Statically linked from the Rust 1.100.1 sysroot (version from library/Cargo.lock at tag 1.100.1; crates.io checksum verified), not from NetFix's own Cargo.lock. std only depends on it outside windows-msvc (std's backtrace symbolizer; library/std/Cargo.toml cfg(not(all(windows, target_env = \"msvc\")))), so it is not in the Windows (MSVC) release.",
+      "texts": [
+        {
+          "title": "MIT License",
+          "path": "licenses/rust/1.100.1/deps/addr2line-0.27.1/LICENSE-MIT"
+        },
+        {
+          "title": "Apache License 2.0",
+          "path": "licenses/rust/1.100.1/deps/addr2line-0.27.1/LICENSE-APACHE"
+        }
+      ]
+    },
+    {
+      "name": "gimli",
+      "version": "0.34.0",
+      "license": "MIT OR Apache-2.0",
+      "used_under": "MIT",
+      "url": "https://crates.io/crates/gimli/0.34.0",
+      "platforms": [
+        "linux",
+        "macos"
+      ],
+      "linkage": "toolchain-static",
+      "copyright": [
+        "Copyright (c) 2015 The Rust Project Developers"
+      ],
+      "note": "Statically linked from the Rust 1.100.1 sysroot (version from library/Cargo.lock at tag 1.100.1; crates.io checksum verified), not from NetFix's own Cargo.lock. Dependency of addr2line. std only depends on it outside windows-msvc (std's backtrace symbolizer; library/std/Cargo.toml cfg(not(all(windows, target_env = \"msvc\")))), so it is not in the Windows (MSVC) release.",
+      "texts": [
+        {
+          "title": "MIT License",
+          "path": "licenses/rust/1.100.1/deps/gimli-0.34.0/LICENSE-MIT"
+        },
+        {
+          "title": "Apache License 2.0",
+          "path": "licenses/rust/1.100.1/deps/gimli-0.34.0/LICENSE-APACHE"
+        }
+      ]
+    },
+    {
+      "name": "object",
+      "version": "0.39.1",
+      "license": "Apache-2.0 OR MIT",
+      "used_under": "MIT",
+      "url": "https://crates.io/crates/object/0.39.1",
+      "platforms": [
+        "linux",
+        "macos"
+      ],
+      "linkage": "toolchain-static",
+      "copyright": [
+        "Copyright (c) 2015 The Gimli Developers"
+      ],
+      "note": "Statically linked from the Rust 1.100.1 sysroot (version from library/Cargo.lock at tag 1.100.1; crates.io checksum verified), not from NetFix's own Cargo.lock. std only depends on it outside windows-msvc (std's backtrace symbolizer; library/std/Cargo.toml cfg(not(all(windows, target_env = \"msvc\")))), so it is not in the Windows (MSVC) release.",
+      "texts": [
+        {
+          "title": "MIT License",
+          "path": "licenses/rust/1.100.1/deps/object-0.39.1/LICENSE-MIT"
+        },
+        {
+          "title": "Apache License 2.0",
+          "path": "licenses/rust/1.100.1/deps/object-0.39.1/LICENSE-APACHE"
+        }
+      ]
+    },
+    {
+      "name": "memchr",
+      "version": "2.8.3",
+      "license": "Unlicense OR MIT",
+      "used_under": "MIT",
+      "url": "https://crates.io/crates/memchr/2.8.3",
+      "platforms": [
+        "linux",
+        "macos"
+      ],
+      "linkage": "toolchain-static",
+      "copyright": [
+        "Copyright (c) 2015 Andrew Gallant"
+      ],
+      "note": "Statically linked from the Rust 1.100.1 sysroot (version from library/Cargo.lock at tag 1.100.1; crates.io checksum verified), not from NetFix's own Cargo.lock. Dependency of object. std only depends on it outside windows-msvc (std's backtrace symbolizer; library/std/Cargo.toml cfg(not(all(windows, target_env = \"msvc\")))), so it is not in the Windows (MSVC) release. The same version is also in NetFix's own Cargo.lock (de-duplicate by name+version if wanted).",
+      "texts": [
+        {
+          "title": "MIT License",
+          "path": "licenses/rust/1.100.1/deps/memchr-2.8.3/LICENSE-MIT"
+        },
+        {
+          "title": "Unlicense",
+          "path": "licenses/rust/1.100.1/deps/memchr-2.8.3/UNLICENSE"
+        },
+        {
+          "title": "COPYING",
+          "path": "licenses/rust/1.100.1/deps/memchr-2.8.3/COPYING"
+        }
+      ]
+    },
+    {
+      "name": "miniz_oxide",
+      "version": "0.9.1",
+      "license": "MIT OR Zlib OR Apache-2.0",
+      "used_under": "MIT",
+      "url": "https://crates.io/crates/miniz_oxide/0.9.1",
+      "platforms": [
+        "linux",
+        "macos"
+      ],
+      "linkage": "toolchain-static",
+      "copyright": [
+        "Copyright 2013-2014 RAD Game Tools and Valve Software",
+        "Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC",
+        "Copyright (c) 2017 Frommi",
+        "Copyright (c) 2017-2024 oyvindln"
+      ],
+      "note": "Statically linked from the Rust 1.100.1 sysroot (version from library/Cargo.lock at tag 1.100.1; crates.io checksum verified), not from NetFix's own Cargo.lock. std only depends on it outside windows-msvc (std's backtrace symbolizer; library/std/Cargo.toml cfg(not(all(windows, target_env = \"msvc\")))), so it is not in the Windows (MSVC) release. The same version is also in NetFix's own Cargo.lock.",
+      "texts": [
+        {
+          "title": "MIT License",
+          "path": "licenses/rust/1.100.1/deps/miniz_oxide-0.9.1/LICENSE-MIT.md"
+        },
+        {
+          "title": "LICENSE",
+          "path": "licenses/rust/1.100.1/deps/miniz_oxide-0.9.1/LICENSE"
+        },
+        {
+          "title": "Zlib License",
+          "path": "licenses/rust/1.100.1/deps/miniz_oxide-0.9.1/LICENSE-ZLIB.md"
+        },
+        {
+          "title": "Apache License 2.0",
+          "path": "licenses/rust/1.100.1/deps/miniz_oxide-0.9.1/LICENSE-APACHE.md"
+        }
+      ]
+    },
+    {
+      "name": "adler2",
+      "version": "2.0.1",
+      "license": "0BSD OR MIT OR Apache-2.0",
+      "used_under": "0BSD",
+      "url": "https://crates.io/crates/adler2/2.0.1",
+      "platforms": [
+        "linux",
+        "macos"
+      ],
+      "linkage": "toolchain-static",
+      "copyright": [
+        "Copyright (C) Jonas Schievink <jonasschievink@gmail.com>"
+      ],
+      "note": "Statically linked from the Rust 1.100.1 sysroot (version from library/Cargo.lock at tag 1.100.1; crates.io checksum verified), not from NetFix's own Cargo.lock. Dependency of miniz_oxide. std only depends on it outside windows-msvc (std's backtrace symbolizer; library/std/Cargo.toml cfg(not(all(windows, target_env = \"msvc\")))), so it is not in the Windows (MSVC) release. Its LICENSE-MIT has no copyright line; the only one is in LICENSE-0BSD. The same version is also in NetFix's own Cargo.lock.",
+      "texts": [
+        {
+          "title": "0BSD License",
+          "path": "licenses/rust/1.100.1/deps/adler2-2.0.1/LICENSE-0BSD"
+        },
+        {
+          "title": "MIT License",
+          "path": "licenses/rust/1.100.1/deps/adler2-2.0.1/LICENSE-MIT"
+        },
+        {
+          "title": "Apache License 2.0",
+          "path": "licenses/rust/1.100.1/deps/adler2-2.0.1/LICENSE-APACHE"
+        }
+      ]
+    },
+    {
+      "name": "Ubuntu Light font (Ubuntu-Light.ttf)",
+      "version": "0.83",
+      "license": "Ubuntu-font-1.0",
+      "used_under": "Ubuntu-font-1.0",
+      "url": "https://design.ubuntu.com/font",
+      "platforms": [
+        "windows",
+        "linux",
+        "macos"
+      ],
+      "linkage": "embedded-asset",
+      "copyright": [
+        "Copyright 2011 Canonical Ltd.  Licensed under the Ubuntu Font Licence 1.0"
+      ],
+      "note": "Embedded unmodified by epaint_default_fonts 0.37.0 (include_bytes!, sha256 80307b8da7649aa4ee4d484b232140e3ce1ec0ca093073d3c53c8f5a5ced7a70). The copyright line is the font's name-table nameID 0, verbatim (two spaces before 'Licensed'). nameID 7 (trademark): 'Ubuntu and Canonical are registered trademarks of Canonical Ltd.' UFL 1.0 condition 1 requires this copyright notice and the licence with each copy. The crate's UFL.txt is byte-identical to google/fonts ufl/ubuntu/LICENCE.txt. This exact file (361676 bytes) could not be matched to a published upstream release.",
+      "texts": [
+        {
+          "title": "Ubuntu Font Licence 1.0",
+          "path": "licenses/fonts/epaint_default_fonts-0.37.0/UFL.txt"
+        },
+        {
+          "title": "Ubuntu trademarks notice",
+          "path": "licenses/fonts/upstream/ubuntu-0.83/TRADEMARKS.txt"
+        }
+      ]
+    },
+    {
+      "name": "Noto Emoji font (NotoEmoji-Regular.ttf)",
+      "version": "1.05",
+      "license": "OFL-1.1",
+      "used_under": "OFL-1.1",
+      "url": "https://github.com/googlefonts/noto-emoji/blob/2f1ffdd6fbbd05d6f382138a3d3adcd89c5ce800/fonts/NotoEmoji-Regular.ttf",
+      "platforms": [
+        "windows",
+        "linux",
+        "macos"
+      ],
+      "linkage": "embedded-asset",
+      "copyright": [
+        "Copyright 2013 Google Inc. All Rights Reserved."
+      ],
+      "note": "Embedded because NetFix enables egui's monochrome_emoji_fonts feature. Byte-identical (sha256 415dc6290378574135b64c808dc640c1df7531973290c4970c51fdeb849cb0c5) to googlefonts/noto-emoji commit 2f1ffdd ('Update NotoEmoji to v1.05 uh.'). Copyright line = nameID 0, verbatim; nameID 13/14 = OFL 1.1. No Reserved Font Name is declared (none in nameID 0 or in upstream fonts/LICENSE). nameID 7: 'Noto is a trademark of Google Inc.' OFL condition 2 requires the copyright notice and the license with each copy; the license file has no copyright line, so this line must be printed with it.",
+      "texts": [
+        {
+          "title": "SIL Open Font License 1.1",
+          "path": "licenses/fonts/epaint_default_fonts-0.37.0/OFL.txt"
+        }
+      ]
+    },
+    {
+      "name": "Hack font (Hack-Regular.ttf)",
+      "version": "3.003",
+      "license": "MIT AND Bitstream-Vera",
+      "used_under": "MIT AND Bitstream-Vera",
+      "url": "https://github.com/source-foundry/Hack/tree/v3.003",
+      "platforms": [
+        "windows",
+        "linux",
+        "macos"
+      ],
+      "linkage": "embedded-asset",
+      "copyright": [
+        "Copyright (c) 2018 Source Foundry Authors",
+        "Copyright (c) 2003 by Bitstream, Inc. All Rights Reserved. Bitstream Vera is a trademark of Bitstream, Inc."
+      ],
+      "note": "Embedded unmodified (sha256 15f55cc0c85a2988d2b4b3a8cdb5d77fdfbaf319e1bb5309d725db9818fb7125, nameID 5 'Version 3.003'). Hack's license: Hack work MIT; DejaVu changes public domain; Bitstream Vera Sans Mono under the Bitstream Vera License (Reserved Font Names 'Bitstream' and 'Vera'). The crate's Hack-Regular.txt matches source-foundry/Hack LICENSE.md at tag v3.003 word for word (only Markdown headings and line wrapping differ) and matches the font's nameID 13. The Bitstream Vera License requires its copyright and trademark notices and the permission notice with all copies.",
+      "texts": [
+        {
+          "title": "Hack license (MIT + Bitstream Vera License)",
+          "path": "licenses/fonts/epaint_default_fonts-0.37.0/Hack-Regular.txt"
+        },
+        {
+          "title": "Hack LICENSE.md (upstream v3.003)",
+          "path": "licenses/fonts/upstream/hack-v3.003/LICENSE.md"
+        }
+      ]
+    },
+    {
+      "name": "emoji-icon-font (emoji-icon-font.ttf)",
+      "version": "1.1",
+      "license": "MIT",
+      "used_under": "MIT AND CC-BY-4.0",
+      "url": "https://github.com/jslegers/emoji-icon-font",
+      "platforms": [
+        "windows",
+        "linux",
+        "macos"
+      ],
+      "linkage": "embedded-asset",
+      "copyright": [
+        "Copyright (c) 2014 John Slegers"
+      ],
+      "note": "Embedded because NetFix enables egui's monochrome_emoji_fonts feature. Byte-identical to jslegers/emoji-icon-font fonts/emoji.ttf (git blob 0f29dfed). The font has no copyright or license name-table entries (only nameID 10 'Font generated by IcoMoon.'). The upstream README licenses it MIT, but the upstream selection.json says copyright 'Icomoon, Flatfonts, Wikimedia, John Slegers, ...' and license 'To be determined', and the README says some icons come from IcoMoon, Wikimedia and Open Sans. 39 of its 650 glyph outlines are identical to IcoMoon Free icons (CC BY 4.0 or GPL): see the IcoMoon Free entry. The origin and license of the remaining third-party glyphs (Flatfonts, Wikimedia, Open Sans) could not be verified.",
+      "texts": [
+        {
+          "title": "MIT License (emoji-icon-font)",
+          "path": "licenses/fonts/epaint_default_fonts-0.37.0/emoji-icon-font-mit-license.txt"
+        },
+        {
+          "title": "emoji-icon-font README (upstream)",
+          "path": "licenses/fonts/upstream/emoji-icon-font/README.md"
+        }
+      ]
+    },
+    {
+      "name": "egui-icons (egui-icons.ttf, subset of emoji-icon-font)",
+      "version": "1.1",
+      "license": "MIT",
+      "used_under": "MIT AND CC-BY-4.0",
+      "url": "https://github.com/emilk/egui/tree/main/crates/epaint_default_fonts",
+      "platforms": [
+        "windows",
+        "linux",
+        "macos"
+      ],
+      "linkage": "embedded-asset",
+      "copyright": [
+        "Copyright (c) 2014 John Slegers"
+      ],
+      "note": "Always embedded by epaint_default_fonts 0.37.0, whatever the features. Five glyphs subset from emoji-icon-font by egui (fonts/egui-icons.txt): U+E618 Android logo, U+E61F Windows logo, U+E624 GitHub logo, U+E625 'git', U+F8FF Apple logo. The U+E61F outline is identical to IcoMoon Free 'windows8' (CC BY 4.0 or GPL). The origin of the other four outlines could not be verified. The glyphs are third-party logos (trademarks); NetFix's source never uses them.",
+      "texts": [
+        {
+          "title": "MIT License (emoji-icon-font)",
+          "path": "licenses/fonts/epaint_default_fonts-0.37.0/emoji-icon-font-mit-license.txt"
+        },
+        {
+          "title": "egui-icons.txt",
+          "path": "licenses/fonts/epaint_default_fonts-0.37.0/egui-icons.txt"
+        }
+      ]
+    },
+    {
+      "name": "IcoMoon Free icons (glyphs inside emoji-icon-font.ttf and egui-icons.ttf)",
+      "version": "Keyamoon/IcoMoon-Free d006795ede82361e1bac1ee76f215cf1dc51e4ca",
+      "license": "CC-BY-4.0 OR LicenseRef-IcoMoon-GPL-unversioned",
+      "used_under": "CC-BY-4.0",
+      "url": "https://github.com/Keyamoon/IcoMoon-Free",
+      "platforms": [
+        "windows",
+        "linux",
+        "macos"
+      ],
+      "linkage": "embedded-asset",
+      "copyright": [
+        "IcoMoon-Free is a free vector icon pack by [Keyamoon](http://keyamoon.com)."
+      ],
+      "note": "Not a separate file: 39 glyph outlines in emoji-icon-font.ttf (including U+E61F, which is also in egui-icons.ttf) have path data identical to icons in IcoMoon-Free.json. IcoMoon Free License.txt: 'CC BY 4.0 or GPL' (GPL version not stated; it links https://www.gnu.org/licenses/gpl.html). Used under CC BY 4.0, which requires crediting the creator (Keyamoon), naming the license with a link, and saying that the icons were modified (re-packaged into emoji-icon-font by John Slegers and subset into egui-icons by egui). The 'copyright' value is the README credit line, not a copyright notice; the pack has no explicit copyright line.",
+      "texts": [
+        {
+          "title": "IcoMoon Free License.txt",
+          "path": "licenses/fonts/upstream/icomoon-free/License.txt"
+        },
+        {
+          "title": "IcoMoon Free README",
+          "path": "licenses/fonts/upstream/icomoon-free/README.md"
+        },
+        {
+          "title": "Creative Commons Attribution 4.0 International",
+          "path": "licenses/fonts/upstream/icomoon-free/CC-BY-4.0.txt"
+        }
+      ]
+    }
+  ]
+}

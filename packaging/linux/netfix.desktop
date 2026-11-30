@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=NetFix
+GenericName=Network repair tool
+Comment=Flush DNS, renew your IP, switch DNS, manage the proxy and find the clearest Wi-Fi channel
+Exec=netfix-gui
+Icon=netfix
+Terminal=false
+Categories=Network;Utility;System;
+Keywords=dns;ip;proxy;wifi;network;

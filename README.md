@@ -34,7 +34,7 @@ find the clearest Wi-Fi channel for your router.
 | | |
 |---|---|
 | ⚡ **Quick Fix** | Flushes the DNS cache and renews your IP address with one click. This solves most "connected but no internet" problems. |
-| 🌐 **DNS switcher** | Switch between Automatic (DHCP), **Google DNS** (8.8.8.8) and **OpenDNS** (208.67.222.222). The DNS cache is flushed after every change. |
+| 🌐 **DNS switcher** | Switch between Automatic (DHCP), **Google DNS** (8.8.8.8), **Cloudflare DNS** (1.1.1.1) and **OpenDNS** (208.67.222.222). The DNS cache is flushed after every change. |
 | 🛟 **Backup & restore** | Before its first change, NetFix saves your original DNS and proxy settings. One click restores them, even custom company DNS. |
 | 🔌 **System proxy** | Set or remove a system-wide HTTP/HTTPS proxy with a bypass list. Input is validated before anything changes. |
 | 📶 **Wi-Fi channel advisor** | Scans nearby networks, scores every channel by interference and tells you which channel to set on your router. |
@@ -82,7 +82,7 @@ Get the latest version from the [**Releases**](https://github.com/berksemerci/ne
 |---|---|---|
 | **Windows** 10/11 (x64) | `netfix-<version>-windows-x86_64.zip` | Extract the zip and double-click `netfix-gui.exe`. |
 | **macOS** 11+ (Apple Silicon & Intel) | `netfix-<version>-macos-universal.zip` | Extract the zip and open `NetFix.app`. |
-| **Linux** x64 (glibc 2.35+, X11 or XWayland) | `netfix-<version>-linux-x86_64.tar.gz` | Run `tar xzf netfix-*.tar.gz`, then `./netfix-gui`. |
+| **Linux** x64 (glibc 2.35+, X11 or XWayland) | `netfix-<version>-linux-x86_64.tar.gz` | Run `tar xzf netfix-*.tar.gz`, then `./netfix-gui`. To add it to the app menu, put `netfix-gui` on your `PATH` and copy `netfix.desktop` to `~/.local/share/applications/` and `netfix.png` to `~/.local/share/icons/hicolor/256x256/apps/`. |
 
 Each release also has a `netfix-<version>-SHA256SUMS.txt` file. Use it to check that your download is intact: `sha256sum -c netfix-<version>-SHA256SUMS.txt --ignore-missing`, or `Get-FileHash <file>` in PowerShell.
 
@@ -148,7 +148,7 @@ $ sudo netfix wifi
 | `netfix flush` | Flush the DNS cache |
 | `netfix renew` | Release and renew the IP address |
 | `netfix all` | Flush DNS + renew IP |
-| `netfix dns google` · `netfix dns opendns` | Switch the DNS provider |
+| `netfix dns google` · `netfix dns cloudflare` · `netfix dns opendns` | Switch the DNS provider |
 | `netfix dns-reset` | Set DNS back to automatic (DHCP) |
 | `netfix proxy-set <host> <port> [--bypass "localhost,127.0.0.1"]` | Set the system proxy |
 | `netfix proxy-clear` | Remove the system proxy |
@@ -169,7 +169,7 @@ Add `--lang tr` to any command for Turkish output.
   - in the app under **About › Open source licenses**;
   - in the `THIRD_PARTY_NOTICES.txt` file inside each package and on the release page;
   - with `netfix licenses`.
-- **CI license check:** the build fails when a dependency has an unknown or copyleft license.
+- **CI license check:** on every push, pull request and release, CI regenerates the inventory, runs `cargo deny` and checks the linkage and package contents. It fails on an unknown, invalid or copyleft license, on an unreviewed exception or native build step, and when a package is missing its notices. Each release also comes with an SPDX SBOM. These checks are a safeguard, not a legal guarantee; open questions are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md#items-under-manual-review).
 
 ## Language
 
@@ -236,7 +236,8 @@ The output is `target/release/netfix-gui` (desktop app) and `target/release/netf
   - `NETFIX_DEV_THEME=system|light|dark`: override the saved theme.
   - `NETFIX_DEV_WIFI_DEMO=1`: use sample Wi-Fi data instead of a real scan.
   - `NETFIX_DEV_SCREENSHOT=1`: show sample data everywhere, used for the screenshots above.
-- **Third-party inventory:** `python scripts/third_party.py` regenerates `third_party/notices.json` from `cargo metadata`. It is embedded in the app and shown under About. Use `--check` to verify it is up to date and copyleft-free (CI runs this). Use `--text <windows|macos|linux> <file>` to write the plain-text notices for one platform.
+- **Third-party inventory:** `python scripts/third_party.py` regenerates `third_party/notices.json` from `cargo metadata`. It is embedded in the app and shown under About. Use `--check` to verify it is up to date and passes the license policy (CI runs this). Use `--text <windows|macos|linux> <file>` to write the plain-text notices for one platform, and `--sbom <platform> <file>` to write an SPDX 2.3 SBOM. The Rust toolchain is pinned in `rust-toolchain.toml`, because the notices for the Rust standard library depend on its version.
+- **App icon:** `python scripts/make_icons.py` (needs Pillow and NumPy) renders `assets/logo.svg` into `assets/icon/`. `build.rs` embeds the `.ico` file and version info into the Windows executables without any extra dependency; CI builds the macOS `.icns` file.
 - **CI:** [GitHub Actions](.github/workflows/build.yml) builds all three platforms on every push. A `v*` tag publishes a release.
 
 </details>
@@ -255,4 +256,4 @@ Bug reports and feature requests are welcome in [Issues](https://github.com/berk
 
 NetFix is free and open-source software, released under the [MIT License](LICENSE). You can use, modify and share it, including commercially, as long as the copyright notice is kept.
 
-The packages also contain third-party Rust crates and fonts, each under its own permissive license. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for details and trademarks.
+The packages also contain third-party Rust crates, parts of the Rust standard library, fonts and icon glyphs, each under its own permissive license, and they ship those licenses' full texts. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for details and trademarks.

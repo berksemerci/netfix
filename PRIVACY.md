@@ -30,7 +30,7 @@ NetFix makes **no network requests of its own**. Two things can still involve th
 
 | What | When | Notes |
 |---|---|---|
-| Your network settings | Only when you use them | A new DNS provider (Google Public DNS or OpenDNS) or proxy that you choose will handle your computer's traffic from then on, under that provider's own privacy policy. Renewing the IP address talks to your router's DHCP server. |
+| Your network settings | Only when you use them | A new DNS provider (Google Public DNS, Cloudflare DNS or OpenDNS) or proxy that you choose will handle your computer's traffic from then on, under that provider's own privacy policy. Renewing the IP address talks to your router's DHCP server. |
 | Links | Only when you click them | *Buy me a coffee*, *Source code*, *Privacy policy* and *Report an issue* open in your web browser and are subject to those websites' privacy policies. |
 
 ## Data stored on your computer

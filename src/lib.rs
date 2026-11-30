@@ -31,6 +31,8 @@ pub struct ProxyConfig {
 pub enum DnsProvider {
     /// Google Public DNS (8.8.8.8, 8.8.4.4)
     Google,
+    /// Cloudflare DNS (1.1.1.1, 1.0.0.1)
+    Cloudflare,
     /// Cisco OpenDNS (208.67.222.222, 208.67.220.220)
     Opendns,
 }
@@ -39,12 +41,14 @@ impl DnsProvider {
     pub fn servers(self) -> &'static [&'static str] {
         match self {
             DnsProvider::Google => &["8.8.8.8", "8.8.4.4"],
+            DnsProvider::Cloudflare => &["1.1.1.1", "1.0.0.1"],
             DnsProvider::Opendns => &["208.67.222.222", "208.67.220.220"],
         }
     }
     pub fn name(self) -> &'static str {
         match self {
             DnsProvider::Google => "Google DNS",
+            DnsProvider::Cloudflare => "Cloudflare DNS",
             DnsProvider::Opendns => "OpenDNS",
         }
     }

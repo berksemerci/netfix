@@ -340,15 +340,11 @@ impl NetFixApp {
             )
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    egui::Frame::new()
-                        .fill(p.accent)
-                        .corner_radius(10)
-                        .inner_margin(Margin::symmetric(9, 5))
-                        .show(ui, |ui| {
-                            ui.label(RichText::new("⚡").size(18.0).color(Color32::WHITE));
-                        });
+                    ui.spacing_mut().item_spacing.x = 10.0;
+                    theme::logo(ui, 42.0);
                     ui.vertical(|ui| {
-                        ui.add_space(-2.0);
+                        ui.spacing_mut().item_spacing.y = 0.0;
+                        ui.add_space(2.0);
                         ui.label(RichText::new("NetFix").size(19.0).family(crate::fonts::semibold()));
                         ui.label(RichText::new(ts("Network repair tool", "Ağ bakım aracı")).size(12.0).color(p.weak));
                     });
@@ -770,19 +766,29 @@ impl NetFixApp {
                 ts("Fast and reliable, used worldwide.", "Hızlı ve güvenilir, dünya çapında yaygın."),
             ),
             (
+                DnsChoice::Provider(DnsProvider::Cloudflare),
+                "Cloudflare DNS",
+                "1.1.1.1 · 1.0.0.1",
+                ts("Privacy-focused and among the fastest resolvers.", "Gizlilik odaklı, en hızlı çözümleyicilerden biri."),
+            ),
+            (
                 DnsChoice::Provider(DnsProvider::Opendns),
                 "OpenDNS",
                 "208.67.222.222 · 208.67.220.220",
                 ts("Run by Cisco, with protection against phishing sites.", "Cisco altyapısı, kimlik avı sitelerine karşı koruma."),
             ),
         ];
-        ui.columns(3, |cols| {
-            for (col, (choice, title, sub, desc)) in cols.iter_mut().zip(options) {
-                if theme::option_tile(col, &p, self.dns_choice == choice, title, sub, desc).clicked() {
-                    self.dns_choice = choice;
+        // Two tiles per row keep the descriptions readable at any window width.
+        for row in options.chunks(2) {
+            ui.columns(2, |cols| {
+                for (col, &(choice, title, sub, desc)) in cols.iter_mut().zip(row) {
+                    if theme::option_tile(col, &p, self.dns_choice == choice, title, sub, desc).clicked() {
+                        self.dns_choice = choice;
+                    }
                 }
-            }
-        });
+            });
+            ui.add_space(4.0);
+        }
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             if ui.add_enabled(idle, theme::primary_button(&p, ts("  Apply  ", "  Seçimi Uygula  "))).clicked() {
@@ -809,7 +815,7 @@ impl NetFixApp {
         let mut restore = false;
         let mut forget = false;
         theme::card(ui, &p, |ui| {
-            theme::card_title(ui, "🛟", ts("Original settings", "Orijinal ayarlar"));
+            theme::card_title(ui, "💾", ts("Original settings", "Orijinal ayarlar"));
             match &self.backup {
                 Some(b) => {
                     ui.label(
@@ -1429,13 +1435,8 @@ impl NetFixApp {
                 ui.set_width(ui.available_width());
                 ui.with_layout(Layout::top_down(Align::Min), |ui| {
                     ui.horizontal(|ui| {
-                        egui::Frame::new()
-                            .fill(p.accent)
-                            .corner_radius(14)
-                            .inner_margin(Margin::symmetric(14, 8))
-                            .show(ui, |ui| {
-                                ui.label(RichText::new("⚡").size(30.0).color(Color32::WHITE));
-                            });
+                        ui.spacing_mut().item_spacing.x = 14.0;
+                        theme::logo(ui, 64.0);
                         ui.vertical(|ui| {
                             ui.spacing_mut().item_spacing.y = 2.0;
                             ui.label(RichText::new("NetFix").size(26.0).family(crate::fonts::semibold()));
@@ -1453,7 +1454,6 @@ impl NetFixApp {
                         ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
                         let links = [
                             (ts("Source code", "Kaynak kod"), third_party::REPOSITORY_URL),
-                            (ts("Privacy policy", "Gizlilik politikası"), third_party::PRIVACY_URL),
                             (ts("Report an issue", "Sorun bildir"), issues.as_str()),
                         ];
                         for (label, url) in links {
@@ -1562,6 +1562,16 @@ impl NetFixApp {
             "NetFix includes {total} third-party components. Each is distributed under its own license.",
             "NetFix, {total} üçüncü taraf bileşen içerir. Her biri kendi lisansıyla dağıtılır."
         )).color(p.weak));
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            ui.label(RichText::new(ts(
+                "Their full license texts ship with NetFix: here (open a component), in THIRD_PARTY_NOTICES.txt next to the app, via “netfix licenses” and in the",
+                "Tam lisans metinleri NetFix ile birlikte gelir: burada (bir bileşeni açın), uygulamanın yanındaki THIRD_PARTY_NOTICES.txt dosyasında, “netfix licenses” komutunda ve",
+            )).size(13.0).color(p.weak));
+            if theme::link(ui, p, ts("source repository.", "kaynak kod deposunda.")).on_hover_text(third_party::NOTICES_URL).clicked() {
+                *open = Some(third_party::NOTICES_URL.to_string());
+            }
+        });
 
         // License summary chips (click to filter).
         ui.horizontal_wrapped(|ui| {
@@ -1662,6 +1672,27 @@ impl NetFixApp {
                     ui.label(RichText::new(ts("License", "Lisans")).color(p.weak));
                     ui.add(egui::Label::new(RichText::new(&c.license).family(crate::fonts::semibold())).selectable(true));
                     ui.end_row();
+                    if !c.used_under.is_empty() && c.used_under != c.license {
+                        ui.label(RichText::new(ts("Used under", "Kullanılan lisans")).color(p.weak));
+                        ui.add(egui::Label::new(RichText::new(&c.used_under).family(crate::fonts::semibold())).selectable(true));
+                        ui.end_row();
+                    }
+                    if !c.copyright.is_empty() {
+                        ui.label(RichText::new(ts("Copyright", "Telif hakkı")).color(p.weak));
+                        ui.add(egui::Label::new(RichText::new(c.copyright.join("\n")).size(12.5)).selectable(true));
+                        ui.end_row();
+                    }
+                    if !c.linkage.is_empty() {
+                        let linkage = match c.linkage.as_str() {
+                            "static" => ts("Compiled into the app", "Uygulamaya derlenmiş"),
+                            "toolchain-static" => ts("Rust runtime, compiled into the app", "Rust çalışma zamanı, uygulamaya derlenmiş"),
+                            "embedded-asset" => ts("Embedded as data (font/icon)", "Veri olarak gömülü (font/ikon)"),
+                            other => other,
+                        };
+                        ui.label(RichText::new(ts("Included as", "Dahil edilme şekli")).color(p.weak));
+                        ui.label(linkage);
+                        ui.end_row();
+                    }
                     if !c.url.is_empty() {
                         ui.label(RichText::new(ts("Project page", "Proje sayfası")).color(p.weak));
                         if theme::link(ui, p, &c.url).on_hover_text(&c.url).clicked() {
@@ -1695,15 +1726,15 @@ impl NetFixApp {
                     )).size(13.0).color(p.weak));
                 }
                 for (ti, t) in c.texts.iter().enumerate() {
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new(&t.title).family(crate::fonts::semibold()));
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let title = t!("License text: {}", "Lisans metni: {}", t.title);
+                    egui::CollapsingHeader::new(RichText::new(title).color(p.accent))
+                        .id_salt(("component_license_header", idx, ti))
+                        .show(ui, |ui| {
                             if ui.small_button(ts("📋 Copy", "📋 Kopyala")).clicked() {
                                 copy = Some(t.text.to_string());
                             }
+                            Self::license_text_box(ui, p, ("component_license", idx, ti), t.text);
                         });
-                    });
-                    Self::license_text_box(ui, p, ("component_license", idx, ti), t.text);
                 }
             });
         if let Some(text) = copy {

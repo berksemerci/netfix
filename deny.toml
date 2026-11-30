@@ -1,0 +1,62 @@
+# cargo-deny configuration (https://embarkstudios.github.io/cargo-deny/), run by the
+# `license` job in .github/workflows/build.yml. It is a second, independent check
+# next to scripts/third_party.py and mirrors the policy in THIRD_PARTY_NOTICES.md.
+
+[graph]
+# Only the official release targets. Crates for other targets (Android, UEFI, ...)
+# are never linked into a NetFix package.
+targets = [
+    "x86_64-pc-windows-msvc",
+    "x86_64-unknown-linux-gnu",
+    "x86_64-apple-darwin",
+    "aarch64-apple-darwin",
+]
+all-features = false
+
+[licenses]
+# Permissive licenses only. "A OR B" passes when one side is allowed, so e.g.
+# self_cell ("Apache-2.0 OR GPL-2.0-only") is accepted under Apache-2.0 without
+# an exception.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "0BSD",
+    "Unicode-3.0",
+    "BSL-1.0",
+    "CC0-1.0",
+    "OFL-1.1",
+]
+confidence-threshold = 0.9
+# The list mirrors the project policy; not every id is needed by today's graph.
+unused-allowed-license = "allow"
+
+# Ubuntu Font Licence 1.0 covers the Ubuntu-Light font bundled in egui's default
+# fonts; it is allowed for that crate only.
+[[licenses.exceptions]]
+crate = "epaint_default_fonts"
+allow = ["Ubuntu-font-1.0"]
+
+[licenses.private]
+# netfix itself (MIT) is checked like any other crate.
+ignore = false
+
+[bans]
+# Duplicate versions come from upstream (egui/winit) and are not a license issue.
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = false
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []
+
+[advisories]
+# Reported in CI but not blocking (the workflow runs this check separately with
+# continue-on-error).
+ignore = []

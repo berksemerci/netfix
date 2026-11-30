@@ -1,0 +1,2486 @@
+{
+ "exceptions": {
+  "389-exception": {
+   "isDeprecated": false
+  },
+  "Asterisk-exception": {
+   "isDeprecated": false
+  },
+  "Asterisk-linking-protocols-exception": {
+   "isDeprecated": false
+  },
+  "Autoconf-exception-2.0": {
+   "isDeprecated": false
+  },
+  "Autoconf-exception-3.0": {
+   "isDeprecated": false
+  },
+  "Autoconf-exception-generic": {
+   "isDeprecated": false
+  },
+  "Autoconf-exception-generic-3.0": {
+   "isDeprecated": false
+  },
+  "Autoconf-exception-macro": {
+   "isDeprecated": false
+  },
+  "Bison-exception-1.24": {
+   "isDeprecated": false
+  },
+  "Bison-exception-2.2": {
+   "isDeprecated": false
+  },
+  "Bootloader-exception": {
+   "isDeprecated": false
+  },
+  "CGAL-linking-exception": {
+   "isDeprecated": false
+  },
+  "CLISP-exception-2.0": {
+   "isDeprecated": false
+  },
+  "Classpath-exception-2.0": {
+   "isDeprecated": false
+  },
+  "Classpath-exception-2.0-short": {
+   "isDeprecated": false
+  },
+  "DigiRule-FOSS-exception": {
+   "isDeprecated": false
+  },
+  "Digia-Qt-LGPL-exception-1.1": {
+   "isDeprecated": false
+  },
+  "FLTK-exception": {
+   "isDeprecated": false
+  },
+  "Fawkes-Runtime-exception": {
+   "isDeprecated": false
+  },
+  "Font-exception-2.0": {
+   "isDeprecated": false
+  },
+  "GCC-exception-2.0": {
+   "isDeprecated": false
+  },
+  "GCC-exception-2.0-note": {
+   "isDeprecated": false
+  },
+  "GCC-exception-3.1": {
+   "isDeprecated": false
+  },
+  "GNAT-exception": {
+   "isDeprecated": false
+  },
+  "GNOME-examples-exception": {
+   "isDeprecated": false
+  },
+  "GNU-compiler-exception": {
+   "isDeprecated": false
+  },
+  "GPL-3.0-389-ds-base-exception": {
+   "isDeprecated": false
+  },
+  "GPL-3.0-interface-exception": {
+   "isDeprecated": false
+  },
+  "GPL-3.0-linking-exception": {
+   "isDeprecated": false
+  },
+  "GPL-3.0-linking-source-exception": {
+   "isDeprecated": false
+  },
+  "GPL-CC-1.0": {
+   "isDeprecated": false
+  },
+  "GStreamer-exception-2005": {
+   "isDeprecated": false
+  },
+  "GStreamer-exception-2008": {
+   "isDeprecated": false
+  },
+  "Gmsh-exception": {
+   "isDeprecated": false
+  },
+  "Google-Patent-WebM": {
+   "isDeprecated": false
+  },
+  "Independent-modules-exception": {
+   "isDeprecated": false
+  },
+  "KiCad-libraries-exception": {
+   "isDeprecated": false
+  },
+  "LGPL-3.0-linking-exception": {
+   "isDeprecated": false
+  },
+  "LLGPL": {
+   "isDeprecated": false
+  },
+  "LLVM-exception": {
+   "isDeprecated": false
+  },
+  "LZMA-exception": {
+   "isDeprecated": false
+  },
+  "Libtool-exception": {
+   "isDeprecated": false
+  },
+  "Linux-syscall-note": {
+   "isDeprecated": false
+  },
+  "Nokia-Qt-exception-1.1": {
+   "isDeprecated": true
+  },
+  "OCCT-exception-1.0": {
+   "isDeprecated": false
+  },
+  "OCaml-LGPL-linking-exception": {
+   "isDeprecated": false
+  },
+  "OpenJDK-assembly-exception-1.0": {
+   "isDeprecated": false
+  },
+  "PCRE2-exception": {
+   "isDeprecated": false
+  },
+  "PS-or-PDF-font-exception-20170817": {
+   "isDeprecated": false
+  },
+  "QPL-1.0-INRIA-2004-exception": {
+   "isDeprecated": false
+  },
+  "Qt-GPL-exception-1.0": {
+   "isDeprecated": false
+  },
+  "Qt-LGPL-exception-1.1": {
+   "isDeprecated": false
+  },
+  "Qwt-exception-1.0": {
+   "isDeprecated": false
+  },
+  "RRDtool-FLOSS-exception-2.0": {
+   "isDeprecated": false
+  },
+  "SANE-exception": {
+   "isDeprecated": false
+  },
+  "SHL-2.0": {
+   "isDeprecated": false
+  },
+  "SHL-2.1": {
+   "isDeprecated": false
+  },
+  "SWI-exception": {
+   "isDeprecated": false
+  },
+  "Simple-Library-Usage-exception": {
+   "isDeprecated": false
+  },
+  "Spelling-Provider-LGPL-exception": {
+   "isDeprecated": false
+  },
+  "Swift-exception": {
+   "isDeprecated": false
+  },
+  "Texinfo-exception": {
+   "isDeprecated": false
+  },
+  "UBDL-exception": {
+   "isDeprecated": false
+  },
+  "Universal-FOSS-exception-1.0": {
+   "isDeprecated": false
+  },
+  "WxWindows-exception-3.1": {
+   "isDeprecated": false
+  },
+  "cryptsetup-OpenSSL-exception": {
+   "isDeprecated": false
+  },
+  "eCos-exception-2.0": {
+   "isDeprecated": false
+  },
+  "erlang-otp-linking-exception": {
+   "isDeprecated": false
+  },
+  "fmt-exception": {
+   "isDeprecated": false
+  },
+  "freertos-exception-2.0": {
+   "isDeprecated": false
+  },
+  "gnu-javamail-exception": {
+   "isDeprecated": false
+  },
+  "harbour-exception": {
+   "isDeprecated": false
+  },
+  "i2p-gpl-java-exception": {
+   "isDeprecated": false
+  },
+  "kvirc-openssl-exception": {
+   "isDeprecated": false
+  },
+  "libpri-OpenH323-exception": {
+   "isDeprecated": false
+  },
+  "mif-exception": {
+   "isDeprecated": false
+  },
+  "mxml-exception": {
+   "isDeprecated": false
+  },
+  "openvpn-openssl-exception": {
+   "isDeprecated": false
+  },
+  "polyparse-exception": {
+   "isDeprecated": false
+  },
+  "romic-exception": {
+   "isDeprecated": false
+  },
+  "rsync-linking-exception": {
+   "isDeprecated": false
+  },
+  "sqlitestudio-OpenSSL-exception": {
+   "isDeprecated": false
+  },
+  "stunnel-exception": {
+   "isDeprecated": false
+  },
+  "u-boot-exception-2.0": {
+   "isDeprecated": false
+  },
+  "vsftpd-openssl-exception": {
+   "isDeprecated": false
+  },
+  "x11vnc-openssl-exception": {
+   "isDeprecated": false
+  }
+ },
+ "licenseListVersion": "3.29.0",
+ "licenses": {
+  "0BSD": {
+   "isDeprecated": false
+  },
+  "3D-Slicer-1.0": {
+   "isDeprecated": false
+  },
+  "AAL": {
+   "isDeprecated": false
+  },
+  "ADSL": {
+   "isDeprecated": false
+  },
+  "AFL-1.1": {
+   "isDeprecated": false
+  },
+  "AFL-1.2": {
+   "isDeprecated": false
+  },
+  "AFL-2.0": {
+   "isDeprecated": false
+  },
+  "AFL-2.1": {
+   "isDeprecated": false
+  },
+  "AFL-3.0": {
+   "isDeprecated": false
+  },
+  "AGPL-1.0": {
+   "isDeprecated": true
+  },
+  "AGPL-1.0-only": {
+   "isDeprecated": false
+  },
+  "AGPL-1.0-or-later": {
+   "isDeprecated": false
+  },
+  "AGPL-3.0": {
+   "isDeprecated": true
+  },
+  "AGPL-3.0-only": {
+   "isDeprecated": false
+  },
+  "AGPL-3.0-or-later": {
+   "isDeprecated": false
+  },
+  "ALGLIB-Documentation": {
+   "isDeprecated": false
+  },
+  "AMD-newlib": {
+   "isDeprecated": false
+  },
+  "AMDPLPA": {
+   "isDeprecated": false
+  },
+  "AML": {
+   "isDeprecated": false
+  },
+  "AML-glslang": {
+   "isDeprecated": false
+  },
+  "AMPAS": {
+   "isDeprecated": false
+  },
+  "ANTLR-PD": {
+   "isDeprecated": false
+  },
+  "ANTLR-PD-fallback": {
+   "isDeprecated": false
+  },
+  "APAFML": {
+   "isDeprecated": false
+  },
+  "APL-1.0": {
+   "isDeprecated": false
+  },
+  "APSL-1.0": {
+   "isDeprecated": false
+  },
+  "APSL-1.1": {
+   "isDeprecated": false
+  },
+  "APSL-1.2": {
+   "isDeprecated": false
+  },
+  "APSL-2.0": {
+   "isDeprecated": false
+  },
+  "ASWF-Digital-Assets-1.0": {
+   "isDeprecated": false
+  },
+  "ASWF-Digital-Assets-1.1": {
+   "isDeprecated": false
+  },
+  "Abstyles": {
+   "isDeprecated": false
+  },
+  "AdaCore-doc": {
+   "isDeprecated": false
+  },
+  "Adobe-2006": {
+   "isDeprecated": false
+  },
+  "Adobe-Display-PostScript": {
+   "isDeprecated": false
+  },
+  "Adobe-Glyph": {
+   "isDeprecated": false
+  },
+  "Adobe-Utopia": {
+   "isDeprecated": false
+  },
+  "Advanced-Cryptics-Dictionary": {
+   "isDeprecated": false
+  },
+  "Afmparse": {
+   "isDeprecated": false
+  },
+  "Aladdin": {
+   "isDeprecated": false
+  },
+  "Apache-1.0": {
+   "isDeprecated": false
+  },
+  "Apache-1.1": {
+   "isDeprecated": false
+  },
+  "Apache-2.0": {
+   "isDeprecated": false
+  },
+  "App-s2p": {
+   "isDeprecated": false
+  },
+  "Arphic-1999": {
+   "isDeprecated": false
+  },
+  "Artistic-1.0": {
+   "isDeprecated": false
+  },
+  "Artistic-1.0-Perl": {
+   "isDeprecated": false
+  },
+  "Artistic-1.0-cl8": {
+   "isDeprecated": false
+  },
+  "Artistic-2.0": {
+   "isDeprecated": false
+  },
+  "Artistic-dist": {
+   "isDeprecated": false
+  },
+  "Aspell-RU": {
+   "isDeprecated": false
+  },
+  "BOLA-1.1": {
+   "isDeprecated": false
+  },
+  "BSD-1-Clause": {
+   "isDeprecated": false
+  },
+  "BSD-2-Clause": {
+   "isDeprecated": false
+  },
+  "BSD-2-Clause-Darwin": {
+   "isDeprecated": false
+  },
+  "BSD-2-Clause-FreeBSD": {
+   "isDeprecated": true
+  },
+  "BSD-2-Clause-NetBSD": {
+   "isDeprecated": true
+  },
+  "BSD-2-Clause-Patent": {
+   "isDeprecated": false
+  },
+  "BSD-2-Clause-Views": {
+   "isDeprecated": false
+  },
+  "BSD-2-Clause-first-lines": {
+   "isDeprecated": false
+  },
+  "BSD-2-Clause-pkgconf-disclaimer": {
+   "isDeprecated": false
+  },
+  "BSD-2-Clause-pos-unchanged": {
+   "isDeprecated": false
+  },
+  "BSD-3-Clause": {
+   "isDeprecated": false
+  },
+  "BSD-3-Clause-Attribution": {
+   "isDeprecated": false
+  },
+  "BSD-3-Clause-Clear": {
+   "isDeprecated": false
+  },
+  "BSD-3-Clause-HP": {
+   "isDeprecated": false
+  },
+  "BSD-3-Clause-LBNL": {
+   "isDeprecated": false
+  },
+  "BSD-3-Clause-Modification": {
+   "isDeprecated": false
+  },
+  "BSD-3-Clause-No-Military-License": {
+   "isDeprecated": false
+  },
+  "BSD-3-Clause-No-Nuclear-License": {
+   "isDeprecated": false
+  },
+  "BSD-3-Clause-No-Nuclear-License-2014": {
+   "isDeprecated": false
+  },
+  "BSD-3-Clause-No-Nuclear-Warranty": {
+   "isDeprecated": false
+  },
+  "BSD-3-Clause-Open-MPI": {
+   "isDeprecated": false
+  },
+  "BSD-3-Clause-OpenWebUI": {
+   "isDeprecated": false
+  },
+  "BSD-3-Clause-Sun": {
+   "isDeprecated": false
+  },
+  "BSD-3-Clause-Tso": {
+   "isDeprecated": false
+  },
+  "BSD-3-Clause-acpica": {
+   "isDeprecated": false
+  },
+  "BSD-3-Clause-flex": {
+   "isDeprecated": false
+  },
+  "BSD-4-Clause": {
+   "isDeprecated": false
+  },
+  "BSD-4-Clause-Shortened": {
+   "isDeprecated": false
+  },
+  "BSD-4-Clause-UC": {
+   "isDeprecated": false
+  },
+  "BSD-4.3RENO": {
+   "isDeprecated": false
+  },
+  "BSD-4.3TAHOE": {
+   "isDeprecated": false
+  },
+  "BSD-Advertising-Acknowledgement": {
+   "isDeprecated": false
+  },
+  "BSD-Attribution-HPND-disclaimer": {
+   "isDeprecated": false
+  },
+  "BSD-Inferno-Nettverk": {
+   "isDeprecated": false
+  },
+  "BSD-Mark-Modifications": {
+   "isDeprecated": false
+  },
+  "BSD-Protection": {
+   "isDeprecated": false
+  },
+  "BSD-Source-Code": {
+   "isDeprecated": false
+  },
+  "BSD-Source-Code-no-disclaimer": {
+   "isDeprecated": false
+  },
+  "BSD-Source-alt-GPL": {
+   "isDeprecated": false
+  },
+  "BSD-Source-beginning-file": {
+   "isDeprecated": false
+  },
+  "BSD-Systemics": {
+   "isDeprecated": false
+  },
+  "BSD-Systemics-W3Works": {
+   "isDeprecated": false
+  },
+  "BSD-ask-to-endorse": {
+   "isDeprecated": false
+  },
+  "BSL-1.0": {
+   "isDeprecated": false
+  },
+  "BUSL-1.1": {
+   "isDeprecated": false
+  },
+  "Baekmuk": {
+   "isDeprecated": false
+  },
+  "Bahyph": {
+   "isDeprecated": false
+  },
+  "Barr": {
+   "isDeprecated": false
+  },
+  "Beerware": {
+   "isDeprecated": false
+  },
+  "BitTorrent-1.0": {
+   "isDeprecated": false
+  },
+  "BitTorrent-1.1": {
+   "isDeprecated": false
+  },
+  "Bitstream-Charter": {
+   "isDeprecated": false
+  },
+  "Bitstream-Vera": {
+   "isDeprecated": false
+  },
+  "BlueOak-1.0.0": {
+   "isDeprecated": false
+  },
+  "Boehm-GC": {
+   "isDeprecated": false
+  },
+  "Boehm-GC-without-fee": {
+   "isDeprecated": false
+  },
+  "Borceux": {
+   "isDeprecated": false
+  },
+  "Brian-Gladman-2-Clause": {
+   "isDeprecated": false
+  },
+  "Brian-Gladman-3-Clause": {
+   "isDeprecated": false
+  },
+  "Brian-Gladman-3-Clause-no-conversion": {
+   "isDeprecated": false
+  },
+  "Buddy": {
+   "isDeprecated": false
+  },
+  "Bugroff": {
+   "isDeprecated": false
+  },
+  "C-UDA-1.0": {
+   "isDeprecated": false
+  },
+  "CAL-1.0": {
+   "isDeprecated": false
+  },
+  "CAL-1.0-Combined-Work-Exception": {
+   "isDeprecated": false
+  },
+  "CAPEC-tou": {
+   "isDeprecated": false
+  },
+  "CATOSL-1.1": {
+   "isDeprecated": false
+  },
+  "CC-BY-1.0": {
+   "isDeprecated": false
+  },
+  "CC-BY-2.0": {
+   "isDeprecated": false
+  },
+  "CC-BY-2.5": {
+   "isDeprecated": false
+  },
+  "CC-BY-2.5-AU": {
+   "isDeprecated": false
+  },
+  "CC-BY-3.0": {
+   "isDeprecated": false
+  },
+  "CC-BY-3.0-AT": {
+   "isDeprecated": false
+  },
+  "CC-BY-3.0-AU": {
+   "isDeprecated": false
+  },
+  "CC-BY-3.0-DE": {
+   "isDeprecated": false
+  },
+  "CC-BY-3.0-IGO": {
+   "isDeprecated": false
+  },
+  "CC-BY-3.0-NL": {
+   "isDeprecated": false
+  },
+  "CC-BY-3.0-US": {
+   "isDeprecated": false
+  },
+  "CC-BY-4.0": {
+   "isDeprecated": false
+  },
+  "CC-BY-NC-1.0": {
+   "isDeprecated": false
+  },
+  "CC-BY-NC-2.0": {
+   "isDeprecated": false
+  },
+  "CC-BY-NC-2.5": {
+   "isDeprecated": false
+  },
+  "CC-BY-NC-3.0": {
+   "isDeprecated": false
+  },
+  "CC-BY-NC-3.0-DE": {
+   "isDeprecated": false
+  },
+  "CC-BY-NC-3.0-IGO": {
+   "isDeprecated": false
+  },
+  "CC-BY-NC-4.0": {
+   "isDeprecated": false
+  },
+  "CC-BY-NC-ND-1.0": {
+   "isDeprecated": false
+  },
+  "CC-BY-NC-ND-2.0": {
+   "isDeprecated": false
+  },
+  "CC-BY-NC-ND-2.5": {
+   "isDeprecated": false
+  },
+  "CC-BY-NC-ND-3.0": {
+   "isDeprecated": false
+  },
+  "CC-BY-NC-ND-3.0-DE": {
+   "isDeprecated": false
+  },
+  "CC-BY-NC-ND-3.0-IGO": {
+   "isDeprecated": false
+  },
+  "CC-BY-NC-ND-4.0": {
+   "isDeprecated": false
+  },
+  "CC-BY-NC-SA-1.0": {
+   "isDeprecated": false
+  },
+  "CC-BY-NC-SA-2.0": {
+   "isDeprecated": false
+  },
+  "CC-BY-NC-SA-2.0-DE": {
+   "isDeprecated": false
+  },
+  "CC-BY-NC-SA-2.0-FR": {
+   "isDeprecated": false
+  },
+  "CC-BY-NC-SA-2.0-UK": {
+   "isDeprecated": false
+  },
+  "CC-BY-NC-SA-2.5": {
+   "isDeprecated": false
+  },
+  "CC-BY-NC-SA-3.0": {
+   "isDeprecated": false
+  },
+  "CC-BY-NC-SA-3.0-DE": {
+   "isDeprecated": false
+  },
+  "CC-BY-NC-SA-3.0-IGO": {
+   "isDeprecated": false
+  },
+  "CC-BY-NC-SA-4.0": {
+   "isDeprecated": false
+  },
+  "CC-BY-ND-1.0": {
+   "isDeprecated": false
+  },
+  "CC-BY-ND-2.0": {
+   "isDeprecated": false
+  },
+  "CC-BY-ND-2.5": {
+   "isDeprecated": false
+  },
+  "CC-BY-ND-3.0": {
+   "isDeprecated": false
+  },
+  "CC-BY-ND-3.0-DE": {
+   "isDeprecated": false
+  },
+  "CC-BY-ND-4.0": {
+   "isDeprecated": false
+  },
+  "CC-BY-SA-1.0": {
+   "isDeprecated": false
+  },
+  "CC-BY-SA-2.0": {
+   "isDeprecated": false
+  },
+  "CC-BY-SA-2.0-UK": {
+   "isDeprecated": false
+  },
+  "CC-BY-SA-2.1-JP": {
+   "isDeprecated": false
+  },
+  "CC-BY-SA-2.5": {
+   "isDeprecated": false
+  },
+  "CC-BY-SA-3.0": {
+   "isDeprecated": false
+  },
+  "CC-BY-SA-3.0-AT": {
+   "isDeprecated": false
+  },
+  "CC-BY-SA-3.0-DE": {
+   "isDeprecated": false
+  },
+  "CC-BY-SA-3.0-IGO": {
+   "isDeprecated": false
+  },
+  "CC-BY-SA-4.0": {
+   "isDeprecated": false
+  },
+  "CC-PDDC": {
+   "isDeprecated": false
+  },
+  "CC-PDM-1.0": {
+   "isDeprecated": false
+  },
+  "CC-SA-1.0": {
+   "isDeprecated": false
+  },
+  "CC0-1.0": {
+   "isDeprecated": false
+  },
+  "CDDL-1.0": {
+   "isDeprecated": false
+  },
+  "CDDL-1.1": {
+   "isDeprecated": false
+  },
+  "CDL-1.0": {
+   "isDeprecated": false
+  },
+  "CDLA-Permissive-1.0": {
+   "isDeprecated": false
+  },
+  "CDLA-Permissive-2.0": {
+   "isDeprecated": false
+  },
+  "CDLA-Sharing-1.0": {
+   "isDeprecated": false
+  },
+  "CECILL-1.0": {
+   "isDeprecated": false
+  },
+  "CECILL-1.1": {
+   "isDeprecated": false
+  },
+  "CECILL-2.0": {
+   "isDeprecated": false
+  },
+  "CECILL-2.1": {
+   "isDeprecated": false
+  },
+  "CECILL-B": {
+   "isDeprecated": false
+  },
+  "CECILL-C": {
+   "isDeprecated": false
+  },
+  "CERN-OHL-1.1": {
+   "isDeprecated": false
+  },
+  "CERN-OHL-1.2": {
+   "isDeprecated": false
+  },
+  "CERN-OHL-P-2.0": {
+   "isDeprecated": false
+  },
+  "CERN-OHL-S-2.0": {
+   "isDeprecated": false
+  },
+  "CERN-OHL-W-2.0": {
+   "isDeprecated": false
+  },
+  "CFITSIO": {
+   "isDeprecated": false
+  },
+  "CMU-Mach": {
+   "isDeprecated": false
+  },
+  "CMU-Mach-nodoc": {
+   "isDeprecated": false
+  },
+  "CNRI-Jython": {
+   "isDeprecated": false
+  },
+  "CNRI-Python": {
+   "isDeprecated": false
+  },
+  "CNRI-Python-GPL-Compatible": {
+   "isDeprecated": false
+  },
+  "COIL-1.0": {
+   "isDeprecated": false
+  },
+  "CPAL-1.0": {
+   "isDeprecated": false
+  },
+  "CPL-1.0": {
+   "isDeprecated": false
+  },
+  "CPOL-1.02": {
+   "isDeprecated": false
+  },
+  "CUA-OPL-1.0": {
+   "isDeprecated": false
+  },
+  "Caldera": {
+   "isDeprecated": false
+  },
+  "Caldera-no-preamble": {
+   "isDeprecated": false
+  },
+  "Catharon": {
+   "isDeprecated": false
+  },
+  "ClArtistic": {
+   "isDeprecated": false
+  },
+  "Clips": {
+   "isDeprecated": false
+  },
+  "Community-Spec-1.0": {
+   "isDeprecated": false
+  },
+  "Condor-1.1": {
+   "isDeprecated": false
+  },
+  "Cornell-Lossless-JPEG": {
+   "isDeprecated": false
+  },
+  "Cronyx": {
+   "isDeprecated": false
+  },
+  "Crossword": {
+   "isDeprecated": false
+  },
+  "CryptoSwift": {
+   "isDeprecated": false
+  },
+  "CrystalStacker": {
+   "isDeprecated": false
+  },
+  "Cube": {
+   "isDeprecated": false
+  },
+  "D-FSL-1.0": {
+   "isDeprecated": false
+  },
+  "DEC-3-Clause": {
+   "isDeprecated": false
+  },
+  "DL-DE-BY-2.0": {
+   "isDeprecated": false
+  },
+  "DL-DE-ZERO-2.0": {
+   "isDeprecated": false
+  },
+  "DOC": {
+   "isDeprecated": false
+  },
+  "DRL-1.0": {
+   "isDeprecated": false
+  },
+  "DRL-1.1": {
+   "isDeprecated": false
+  },
+  "DSDP": {
+   "isDeprecated": false
+  },
+  "DocBook-DTD": {
+   "isDeprecated": false
+  },
+  "DocBook-Schema": {
+   "isDeprecated": false
+  },
+  "DocBook-Stylesheet": {
+   "isDeprecated": false
+  },
+  "DocBook-XML": {
+   "isDeprecated": false
+  },
+  "Dotseqn": {
+   "isDeprecated": false
+  },
+  "ECL-1.0": {
+   "isDeprecated": false
+  },
+  "ECL-2.0": {
+   "isDeprecated": false
+  },
+  "EFL-1.0": {
+   "isDeprecated": false
+  },
+  "EFL-2.0": {
+   "isDeprecated": false
+  },
+  "EPICS": {
+   "isDeprecated": false
+  },
+  "EPL-1.0": {
+   "isDeprecated": false
+  },
+  "EPL-2.0": {
+   "isDeprecated": false
+  },
+  "ESA-PL-permissive-2.4": {
+   "isDeprecated": false
+  },
+  "ESA-PL-strong-copyleft-2.4": {
+   "isDeprecated": false
+  },
+  "ESA-PL-weak-copyleft-2.4": {
+   "isDeprecated": false
+  },
+  "EUDatagrid": {
+   "isDeprecated": false
+  },
+  "EUPL-1.0": {
+   "isDeprecated": false
+  },
+  "EUPL-1.1": {
+   "isDeprecated": false
+  },
+  "EUPL-1.2": {
+   "isDeprecated": false
+  },
+  "Elastic-2.0": {
+   "isDeprecated": false
+  },
+  "Entessa": {
+   "isDeprecated": false
+  },
+  "ErlPL-1.1": {
+   "isDeprecated": false
+  },
+  "Eurosym": {
+   "isDeprecated": false
+  },
+  "FBM": {
+   "isDeprecated": false
+  },
+  "FDK-AAC": {
+   "isDeprecated": false
+  },
+  "FDK-MPEG-H": {
+   "isDeprecated": false
+  },
+  "FSFAP": {
+   "isDeprecated": false
+  },
+  "FSFAP-no-warranty-disclaimer": {
+   "isDeprecated": false
+  },
+  "FSFUL": {
+   "isDeprecated": false
+  },
+  "FSFULLR": {
+   "isDeprecated": false
+  },
+  "FSFULLRSD": {
+   "isDeprecated": false
+  },
+  "FSFULLRWD": {
+   "isDeprecated": false
+  },
+  "FSL-1.1-ALv2": {
+   "isDeprecated": false
+  },
+  "FSL-1.1-MIT": {
+   "isDeprecated": false
+  },
+  "FTL": {
+   "isDeprecated": false
+  },
+  "Fair": {
+   "isDeprecated": false
+  },
+  "Ferguson-Twofish": {
+   "isDeprecated": false
+  },
+  "Frameworx-1.0": {
+   "isDeprecated": false
+  },
+  "FreeBSD-DOC": {
+   "isDeprecated": false
+  },
+  "FreeImage": {
+   "isDeprecated": false
+  },
+  "Furuseth": {
+   "isDeprecated": false
+  },
+  "GCR-docs": {
+   "isDeprecated": false
+  },
+  "GD": {
+   "isDeprecated": false
+  },
+  "GFDL-1.1": {
+   "isDeprecated": true
+  },
+  "GFDL-1.1-invariants-only": {
+   "isDeprecated": false
+  },
+  "GFDL-1.1-invariants-or-later": {
+   "isDeprecated": false
+  },
+  "GFDL-1.1-no-invariants-only": {
+   "isDeprecated": false
+  },
+  "GFDL-1.1-no-invariants-or-later": {
+   "isDeprecated": false
+  },
+  "GFDL-1.1-only": {
+   "isDeprecated": false
+  },
+  "GFDL-1.1-or-later": {
+   "isDeprecated": false
+  },
+  "GFDL-1.2": {
+   "isDeprecated": true
+  },
+  "GFDL-1.2-invariants-only": {
+   "isDeprecated": false
+  },
+  "GFDL-1.2-invariants-or-later": {
+   "isDeprecated": false
+  },
+  "GFDL-1.2-no-invariants-only": {
+   "isDeprecated": false
+  },
+  "GFDL-1.2-no-invariants-or-later": {
+   "isDeprecated": false
+  },
+  "GFDL-1.2-only": {
+   "isDeprecated": false
+  },
+  "GFDL-1.2-or-later": {
+   "isDeprecated": false
+  },
+  "GFDL-1.3": {
+   "isDeprecated": true
+  },
+  "GFDL-1.3-invariants-only": {
+   "isDeprecated": false
+  },
+  "GFDL-1.3-invariants-or-later": {
+   "isDeprecated": false
+  },
+  "GFDL-1.3-no-invariants-only": {
+   "isDeprecated": false
+  },
+  "GFDL-1.3-no-invariants-or-later": {
+   "isDeprecated": false
+  },
+  "GFDL-1.3-only": {
+   "isDeprecated": false
+  },
+  "GFDL-1.3-or-later": {
+   "isDeprecated": false
+  },
+  "GL2PS": {
+   "isDeprecated": false
+  },
+  "GLWTPL": {
+   "isDeprecated": false
+  },
+  "GPL-1.0": {
+   "isDeprecated": true
+  },
+  "GPL-1.0+": {
+   "isDeprecated": true
+  },
+  "GPL-1.0-only": {
+   "isDeprecated": false
+  },
+  "GPL-1.0-or-later": {
+   "isDeprecated": false
+  },
+  "GPL-2.0": {
+   "isDeprecated": true
+  },
+  "GPL-2.0+": {
+   "isDeprecated": true
+  },
+  "GPL-2.0-only": {
+   "isDeprecated": false
+  },
+  "GPL-2.0-or-later": {
+   "isDeprecated": false
+  },
+  "GPL-2.0-with-GCC-exception": {
+   "isDeprecated": true
+  },
+  "GPL-2.0-with-autoconf-exception": {
+   "isDeprecated": true
+  },
+  "GPL-2.0-with-bison-exception": {
+   "isDeprecated": true
+  },
+  "GPL-2.0-with-classpath-exception": {
+   "isDeprecated": true
+  },
+  "GPL-2.0-with-font-exception": {
+   "isDeprecated": true
+  },
+  "GPL-3.0": {
+   "isDeprecated": true
+  },
+  "GPL-3.0+": {
+   "isDeprecated": true
+  },
+  "GPL-3.0-only": {
+   "isDeprecated": false
+  },
+  "GPL-3.0-or-later": {
+   "isDeprecated": false
+  },
+  "GPL-3.0-with-GCC-exception": {
+   "isDeprecated": true
+  },
+  "GPL-3.0-with-autoconf-exception": {
+   "isDeprecated": true
+  },
+  "Game-Programming-Gems": {
+   "isDeprecated": false
+  },
+  "Giftware": {
+   "isDeprecated": false
+  },
+  "Glide": {
+   "isDeprecated": false
+  },
+  "Glulxe": {
+   "isDeprecated": false
+  },
+  "Graphics-Gems": {
+   "isDeprecated": false
+  },
+  "Gutmann": {
+   "isDeprecated": false
+  },
+  "HDF5": {
+   "isDeprecated": false
+  },
+  "HIDAPI": {
+   "isDeprecated": false
+  },
+  "HP-1986": {
+   "isDeprecated": false
+  },
+  "HP-1989": {
+   "isDeprecated": false
+  },
+  "HPND": {
+   "isDeprecated": false
+  },
+  "HPND-DEC": {
+   "isDeprecated": false
+  },
+  "HPND-Fenneberg-Livingston": {
+   "isDeprecated": false
+  },
+  "HPND-INRIA-IMAG": {
+   "isDeprecated": false
+  },
+  "HPND-Intel": {
+   "isDeprecated": false
+  },
+  "HPND-Kevlin-Henney": {
+   "isDeprecated": false
+  },
+  "HPND-MIT-disclaimer": {
+   "isDeprecated": false
+  },
+  "HPND-Markus-Kuhn": {
+   "isDeprecated": false
+  },
+  "HPND-Netrek": {
+   "isDeprecated": false
+  },
+  "HPND-Pbmplus": {
+   "isDeprecated": false
+  },
+  "HPND-SMC": {
+   "isDeprecated": false
+  },
+  "HPND-UC": {
+   "isDeprecated": false
+  },
+  "HPND-UC-export-US": {
+   "isDeprecated": false
+  },
+  "HPND-doc": {
+   "isDeprecated": false
+  },
+  "HPND-doc-sell": {
+   "isDeprecated": false
+  },
+  "HPND-export-US": {
+   "isDeprecated": false
+  },
+  "HPND-export-US-acknowledgement": {
+   "isDeprecated": false
+  },
+  "HPND-export-US-modify": {
+   "isDeprecated": false
+  },
+  "HPND-export2-US": {
+   "isDeprecated": false
+  },
+  "HPND-merchantability-variant": {
+   "isDeprecated": false
+  },
+  "HPND-sell-MIT-disclaimer-xserver": {
+   "isDeprecated": false
+  },
+  "HPND-sell-regexpr": {
+   "isDeprecated": false
+  },
+  "HPND-sell-variant": {
+   "isDeprecated": false
+  },
+  "HPND-sell-variant-MIT-disclaimer": {
+   "isDeprecated": false
+  },
+  "HPND-sell-variant-MIT-disclaimer-rev": {
+   "isDeprecated": false
+  },
+  "HPND-sell-variant-critical-systems": {
+   "isDeprecated": false
+  },
+  "HTMLTIDY": {
+   "isDeprecated": false
+  },
+  "HaskellReport": {
+   "isDeprecated": false
+  },
+  "Hippocratic-2.1": {
+   "isDeprecated": false
+  },
+  "Hippocratic-3.0-core": {
+   "isDeprecated": false
+  },
+  "IBM-pibs": {
+   "isDeprecated": false
+  },
+  "ICU": {
+   "isDeprecated": false
+  },
+  "IEC-Code-Components-EULA": {
+   "isDeprecated": false
+  },
+  "IJG": {
+   "isDeprecated": false
+  },
+  "IJG-short": {
+   "isDeprecated": false
+  },
+  "IPA": {
+   "isDeprecated": false
+  },
+  "IPL-1.0": {
+   "isDeprecated": false
+  },
+  "ISC": {
+   "isDeprecated": false
+  },
+  "ISC-Veillard": {
+   "isDeprecated": false
+  },
+  "ISO-permission": {
+   "isDeprecated": false
+  },
+  "ImageMagick": {
+   "isDeprecated": false
+  },
+  "Imlib2": {
+   "isDeprecated": false
+  },
+  "Info-ZIP": {
+   "isDeprecated": false
+  },
+  "Informatica": {
+   "isDeprecated": false
+  },
+  "Inner-Net-2.0": {
+   "isDeprecated": false
+  },
+  "InnoSetup": {
+   "isDeprecated": false
+  },
+  "Intel": {
+   "isDeprecated": false
+  },
+  "Intel-ACPI": {
+   "isDeprecated": false
+  },
+  "Interbase-1.0": {
+   "isDeprecated": false
+  },
+  "JPL-image": {
+   "isDeprecated": false
+  },
+  "JPNIC": {
+   "isDeprecated": false
+  },
+  "JSON": {
+   "isDeprecated": false
+  },
+  "Jam": {
+   "isDeprecated": false
+  },
+  "JasPer-2.0": {
+   "isDeprecated": false
+  },
+  "Kastrup": {
+   "isDeprecated": false
+  },
+  "Kazlib": {
+   "isDeprecated": false
+  },
+  "Knuth-CTAN": {
+   "isDeprecated": false
+  },
+  "LAL-1.2": {
+   "isDeprecated": false
+  },
+  "LAL-1.3": {
+   "isDeprecated": false
+  },
+  "LGPL-2.0": {
+   "isDeprecated": true
+  },
+  "LGPL-2.0+": {
+   "isDeprecated": true
+  },
+  "LGPL-2.0-only": {
+   "isDeprecated": false
+  },
+  "LGPL-2.0-or-later": {
+   "isDeprecated": false
+  },
+  "LGPL-2.1": {
+   "isDeprecated": true
+  },
+  "LGPL-2.1+": {
+   "isDeprecated": true
+  },
+  "LGPL-2.1-only": {
+   "isDeprecated": false
+  },
+  "LGPL-2.1-or-later": {
+   "isDeprecated": false
+  },
+  "LGPL-3.0": {
+   "isDeprecated": true
+  },
+  "LGPL-3.0+": {
+   "isDeprecated": true
+  },
+  "LGPL-3.0-only": {
+   "isDeprecated": false
+  },
+  "LGPL-3.0-or-later": {
+   "isDeprecated": false
+  },
+  "LGPLLR": {
+   "isDeprecated": false
+  },
+  "LOOP": {
+   "isDeprecated": false
+  },
+  "LPD-document": {
+   "isDeprecated": false
+  },
+  "LPL-1.0": {
+   "isDeprecated": false
+  },
+  "LPL-1.02": {
+   "isDeprecated": false
+  },
+  "LPPL-1.0": {
+   "isDeprecated": false
+  },
+  "LPPL-1.1": {
+   "isDeprecated": false
+  },
+  "LPPL-1.2": {
+   "isDeprecated": false
+  },
+  "LPPL-1.3a": {
+   "isDeprecated": false
+  },
+  "LPPL-1.3c": {
+   "isDeprecated": false
+  },
+  "LZMA-SDK-9.11-to-9.20": {
+   "isDeprecated": false
+  },
+  "LZMA-SDK-9.22": {
+   "isDeprecated": false
+  },
+  "Latex2e": {
+   "isDeprecated": false
+  },
+  "Latex2e-translated-notice": {
+   "isDeprecated": false
+  },
+  "Leptonica": {
+   "isDeprecated": false
+  },
+  "LiLiQ-P-1.1": {
+   "isDeprecated": false
+  },
+  "LiLiQ-R-1.1": {
+   "isDeprecated": false
+  },
+  "LiLiQ-Rplus-1.1": {
+   "isDeprecated": false
+  },
+  "Libpng": {
+   "isDeprecated": false
+  },
+  "Linux-OpenIB": {
+   "isDeprecated": false
+  },
+  "Linux-man-pages-1-para": {
+   "isDeprecated": false
+  },
+  "Linux-man-pages-copyleft": {
+   "isDeprecated": false
+  },
+  "Linux-man-pages-copyleft-2-para": {
+   "isDeprecated": false
+  },
+  "Linux-man-pages-copyleft-var": {
+   "isDeprecated": false
+  },
+  "Lucida-Bitmap-Fonts": {
+   "isDeprecated": false
+  },
+  "MIPS": {
+   "isDeprecated": false
+  },
+  "MIT": {
+   "isDeprecated": false
+  },
+  "MIT-0": {
+   "isDeprecated": false
+  },
+  "MIT-CMU": {
+   "isDeprecated": false
+  },
+  "MIT-Click": {
+   "isDeprecated": false
+  },
+  "MIT-Festival": {
+   "isDeprecated": false
+  },
+  "MIT-Khronos-old": {
+   "isDeprecated": false
+  },
+  "MIT-Modern-Variant": {
+   "isDeprecated": false
+  },
+  "MIT-STK": {
+   "isDeprecated": false
+  },
+  "MIT-Wu": {
+   "isDeprecated": false
+  },
+  "MIT-advertising": {
+   "isDeprecated": false
+  },
+  "MIT-enna": {
+   "isDeprecated": false
+  },
+  "MIT-feh": {
+   "isDeprecated": false
+  },
+  "MIT-open-group": {
+   "isDeprecated": false
+  },
+  "MIT-testregex": {
+   "isDeprecated": false
+  },
+  "MITNFA": {
+   "isDeprecated": false
+  },
+  "MMIXware": {
+   "isDeprecated": false
+  },
+  "MMPL-1.0.1": {
+   "isDeprecated": false
+  },
+  "MPEG-SSG": {
+   "isDeprecated": false
+  },
+  "MPL-1.0": {
+   "isDeprecated": false
+  },
+  "MPL-1.1": {
+   "isDeprecated": false
+  },
+  "MPL-2.0": {
+   "isDeprecated": false
+  },
+  "MPL-2.0-no-copyleft-exception": {
+   "isDeprecated": false
+  },
+  "MS-LPL": {
+   "isDeprecated": false
+  },
+  "MS-PL": {
+   "isDeprecated": false
+  },
+  "MS-RL": {
+   "isDeprecated": false
+  },
+  "MTLL": {
+   "isDeprecated": false
+  },
+  "MVT-1.1": {
+   "isDeprecated": false
+  },
+  "Mackerras-3-Clause": {
+   "isDeprecated": false
+  },
+  "Mackerras-3-Clause-acknowledgment": {
+   "isDeprecated": false
+  },
+  "MakeIndex": {
+   "isDeprecated": false
+  },
+  "Martin-Birgmeier": {
+   "isDeprecated": false
+  },
+  "McPhee-slideshow": {
+   "isDeprecated": false
+  },
+  "Minpack": {
+   "isDeprecated": false
+  },
+  "MirOS": {
+   "isDeprecated": false
+  },
+  "Motosoto": {
+   "isDeprecated": false
+  },
+  "MulanPSL-1.0": {
+   "isDeprecated": false
+  },
+  "MulanPSL-2.0": {
+   "isDeprecated": false
+  },
+  "Multics": {
+   "isDeprecated": false
+  },
+  "Mup": {
+   "isDeprecated": false
+  },
+  "NAIST-2003": {
+   "isDeprecated": false
+  },
+  "NASA-1.3": {
+   "isDeprecated": false
+  },
+  "NBPL-1.0": {
+   "isDeprecated": false
+  },
+  "NCBI-PD": {
+   "isDeprecated": false
+  },
+  "NCGL-UK-2.0": {
+   "isDeprecated": false
+  },
+  "NCL": {
+   "isDeprecated": false
+  },
+  "NCSA": {
+   "isDeprecated": false
+  },
+  "NGPL": {
+   "isDeprecated": false
+  },
+  "NICTA-1.0": {
+   "isDeprecated": false
+  },
+  "NIST-PD": {
+   "isDeprecated": false
+  },
+  "NIST-PD-TNT": {
+   "isDeprecated": false
+  },
+  "NIST-PD-fallback": {
+   "isDeprecated": false
+  },
+  "NIST-Software": {
+   "isDeprecated": false
+  },
+  "NLOD-1.0": {
+   "isDeprecated": false
+  },
+  "NLOD-2.0": {
+   "isDeprecated": false
+  },
+  "NLPL": {
+   "isDeprecated": false
+  },
+  "NOSL": {
+   "isDeprecated": false
+  },
+  "NPL-1.0": {
+   "isDeprecated": false
+  },
+  "NPL-1.1": {
+   "isDeprecated": false
+  },
+  "NPOSL-3.0": {
+   "isDeprecated": false
+  },
+  "NRL": {
+   "isDeprecated": false
+  },
+  "NTIA-PD": {
+   "isDeprecated": false
+  },
+  "NTP": {
+   "isDeprecated": false
+  },
+  "NTP-0": {
+   "isDeprecated": false
+  },
+  "Naumen": {
+   "isDeprecated": false
+  },
+  "Net-SNMP": {
+   "isDeprecated": true
+  },
+  "NetCDF": {
+   "isDeprecated": false
+  },
+  "Newsletr": {
+   "isDeprecated": false
+  },
+  "Nokia": {
+   "isDeprecated": false
+  },
+  "Noweb": {
+   "isDeprecated": false
+  },
+  "Nunit": {
+   "isDeprecated": true
+  },
+  "O-UDA-1.0": {
+   "isDeprecated": false
+  },
+  "OAR": {
+   "isDeprecated": false
+  },
+  "OCCT-PL": {
+   "isDeprecated": false
+  },
+  "OCLC-2.0": {
+   "isDeprecated": false
+  },
+  "ODC-By-1.0": {
+   "isDeprecated": false
+  },
+  "ODbL-1.0": {
+   "isDeprecated": false
+  },
+  "OFFIS": {
+   "isDeprecated": false
+  },
+  "OFL-1.0": {
+   "isDeprecated": false
+  },
+  "OFL-1.0-RFN": {
+   "isDeprecated": false
+  },
+  "OFL-1.0-no-RFN": {
+   "isDeprecated": false
+  },
+  "OFL-1.1": {
+   "isDeprecated": false
+  },
+  "OFL-1.1-RFN": {
+   "isDeprecated": false
+  },
+  "OFL-1.1-no-RFN": {
+   "isDeprecated": false
+  },
+  "OGC-1.0": {
+   "isDeprecated": false
+  },
+  "OGDL-Taiwan-1.0": {
+   "isDeprecated": false
+  },
+  "OGL-Canada-2.0": {
+   "isDeprecated": false
+  },
+  "OGL-UK-1.0": {
+   "isDeprecated": false
+  },
+  "OGL-UK-2.0": {
+   "isDeprecated": false
+  },
+  "OGL-UK-3.0": {
+   "isDeprecated": false
+  },
+  "OGTSL": {
+   "isDeprecated": false
+  },
+  "OLDAP-1.1": {
+   "isDeprecated": false
+  },
+  "OLDAP-1.2": {
+   "isDeprecated": false
+  },
+  "OLDAP-1.3": {
+   "isDeprecated": false
+  },
+  "OLDAP-1.4": {
+   "isDeprecated": false
+  },
+  "OLDAP-2.0": {
+   "isDeprecated": false
+  },
+  "OLDAP-2.0.1": {
+   "isDeprecated": false
+  },
+  "OLDAP-2.1": {
+   "isDeprecated": false
+  },
+  "OLDAP-2.2": {
+   "isDeprecated": false
+  },
+  "OLDAP-2.2.1": {
+   "isDeprecated": false
+  },
+  "OLDAP-2.2.2": {
+   "isDeprecated": false
+  },
+  "OLDAP-2.3": {
+   "isDeprecated": false
+  },
+  "OLDAP-2.4": {
+   "isDeprecated": false
+  },
+  "OLDAP-2.5": {
+   "isDeprecated": false
+  },
+  "OLDAP-2.6": {
+   "isDeprecated": false
+  },
+  "OLDAP-2.7": {
+   "isDeprecated": false
+  },
+  "OLDAP-2.8": {
+   "isDeprecated": false
+  },
+  "OLFL-1.3": {
+   "isDeprecated": false
+  },
+  "OML": {
+   "isDeprecated": false
+  },
+  "OPL-1.0": {
+   "isDeprecated": false
+  },
+  "OPL-UK-3.0": {
+   "isDeprecated": false
+  },
+  "OPUBL-1.0": {
+   "isDeprecated": false
+  },
+  "OSC-1.0": {
+   "isDeprecated": false
+  },
+  "OSET-PL-2.1": {
+   "isDeprecated": false
+  },
+  "OSL-1.0": {
+   "isDeprecated": false
+  },
+  "OSL-1.1": {
+   "isDeprecated": false
+  },
+  "OSL-2.0": {
+   "isDeprecated": false
+  },
+  "OSL-2.1": {
+   "isDeprecated": false
+  },
+  "OSL-3.0": {
+   "isDeprecated": false
+  },
+  "OSSP": {
+   "isDeprecated": false
+  },
+  "OpenMDW-1.0": {
+   "isDeprecated": false
+  },
+  "OpenPBS-2.3": {
+   "isDeprecated": false
+  },
+  "OpenSSL": {
+   "isDeprecated": false
+  },
+  "OpenSSL-standalone": {
+   "isDeprecated": false
+  },
+  "OpenVision": {
+   "isDeprecated": false
+  },
+  "PADL": {
+   "isDeprecated": false
+  },
+  "PDDL-1.0": {
+   "isDeprecated": false
+  },
+  "PHP-3.0": {
+   "isDeprecated": false
+  },
+  "PHP-3.01": {
+   "isDeprecated": false
+  },
+  "PPL": {
+   "isDeprecated": false
+  },
+  "PSF-2.0": {
+   "isDeprecated": false
+  },
+  "ParaType-Free-Font-1.3": {
+   "isDeprecated": false
+  },
+  "Parity-6.0.0": {
+   "isDeprecated": false
+  },
+  "Parity-7.0.0": {
+   "isDeprecated": false
+  },
+  "Pixar": {
+   "isDeprecated": false
+  },
+  "Plexus": {
+   "isDeprecated": false
+  },
+  "PolyForm-Noncommercial-1.0.0": {
+   "isDeprecated": false
+  },
+  "PolyForm-Small-Business-1.0.0": {
+   "isDeprecated": false
+  },
+  "PostgreSQL": {
+   "isDeprecated": false
+  },
+  "Python-2.0": {
+   "isDeprecated": false
+  },
+  "Python-2.0.1": {
+   "isDeprecated": false
+  },
+  "QPL-1.0": {
+   "isDeprecated": false
+  },
+  "QPL-1.0-INRIA-2004": {
+   "isDeprecated": false
+  },
+  "Qhull": {
+   "isDeprecated": false
+  },
+  "RHeCos-1.1": {
+   "isDeprecated": false
+  },
+  "RPL-1.1": {
+   "isDeprecated": false
+  },
+  "RPL-1.5": {
+   "isDeprecated": false
+  },
+  "RPSL-1.0": {
+   "isDeprecated": false
+  },
+  "RSA-MD": {
+   "isDeprecated": false
+  },
+  "RSCPL": {
+   "isDeprecated": false
+  },
+  "Rdisc": {
+   "isDeprecated": false
+  },
+  "Ruby": {
+   "isDeprecated": false
+  },
+  "Ruby-pty": {
+   "isDeprecated": false
+  },
+  "SAX-PD": {
+   "isDeprecated": false
+  },
+  "SAX-PD-2.0": {
+   "isDeprecated": false
+  },
+  "SCEA": {
+   "isDeprecated": false
+  },
+  "SGI-B-1.0": {
+   "isDeprecated": false
+  },
+  "SGI-B-1.1": {
+   "isDeprecated": false
+  },
+  "SGI-B-2.0": {
+   "isDeprecated": false
+  },
+  "SGI-OpenGL": {
+   "isDeprecated": false
+  },
+  "SGMLUG-PM": {
+   "isDeprecated": false
+  },
+  "SGP4": {
+   "isDeprecated": false
+  },
+  "SHL-0.5": {
+   "isDeprecated": false
+  },
+  "SHL-0.51": {
+   "isDeprecated": false
+  },
+  "SISSL": {
+   "isDeprecated": false
+  },
+  "SISSL-1.2": {
+   "isDeprecated": false
+  },
+  "SL": {
+   "isDeprecated": false
+  },
+  "SMAIL-GPL": {
+   "isDeprecated": false
+  },
+  "SMLNJ": {
+   "isDeprecated": false
+  },
+  "SMPPL": {
+   "isDeprecated": false
+  },
+  "SNIA": {
+   "isDeprecated": false
+  },
+  "SOFA": {
+   "isDeprecated": false
+  },
+  "SPL-1.0": {
+   "isDeprecated": false
+  },
+  "SSH-OpenSSH": {
+   "isDeprecated": false
+  },
+  "SSH-short": {
+   "isDeprecated": false
+  },
+  "SSLeay-standalone": {
+   "isDeprecated": false
+  },
+  "SSPL-1.0": {
+   "isDeprecated": false
+  },
+  "SUL-1.0": {
+   "isDeprecated": false
+  },
+  "SWL": {
+   "isDeprecated": false
+  },
+  "Saxpath": {
+   "isDeprecated": false
+  },
+  "SchemeReport": {
+   "isDeprecated": false
+  },
+  "Sendmail": {
+   "isDeprecated": false
+  },
+  "Sendmail-8.23": {
+   "isDeprecated": false
+  },
+  "Sendmail-Open-Source-1.1": {
+   "isDeprecated": false
+  },
+  "SimPL-2.0": {
+   "isDeprecated": false
+  },
+  "Sleepycat": {
+   "isDeprecated": false
+  },
+  "Soundex": {
+   "isDeprecated": false
+  },
+  "Spencer-86": {
+   "isDeprecated": false
+  },
+  "Spencer-94": {
+   "isDeprecated": false
+  },
+  "Spencer-99": {
+   "isDeprecated": false
+  },
+  "StandardML-NJ": {
+   "isDeprecated": true
+  },
+  "SugarCRM-1.1.3": {
+   "isDeprecated": false
+  },
+  "Sun-PPP": {
+   "isDeprecated": false
+  },
+  "Sun-PPP-2000": {
+   "isDeprecated": false
+  },
+  "SunPro": {
+   "isDeprecated": false
+  },
+  "Symlinks": {
+   "isDeprecated": false
+  },
+  "TAPR-OHL-1.0": {
+   "isDeprecated": false
+  },
+  "TCL": {
+   "isDeprecated": false
+  },
+  "TCP-wrappers": {
+   "isDeprecated": false
+  },
+  "TGPPL-1.0": {
+   "isDeprecated": false
+  },
+  "TMate": {
+   "isDeprecated": false
+  },
+  "TORQUE-1.1": {
+   "isDeprecated": false
+  },
+  "TOSL": {
+   "isDeprecated": false
+  },
+  "TPDL": {
+   "isDeprecated": false
+  },
+  "TPL-1.0": {
+   "isDeprecated": false
+  },
+  "TTWL": {
+   "isDeprecated": false
+  },
+  "TTYP0": {
+   "isDeprecated": false
+  },
+  "TU-Berlin-1.0": {
+   "isDeprecated": false
+  },
+  "TU-Berlin-2.0": {
+   "isDeprecated": false
+  },
+  "TekHVC": {
+   "isDeprecated": false
+  },
+  "TermReadKey": {
+   "isDeprecated": false
+  },
+  "ThirdEye": {
+   "isDeprecated": false
+  },
+  "TrustedQSL": {
+   "isDeprecated": false
+  },
+  "UCAR": {
+   "isDeprecated": false
+  },
+  "UCL-1.0": {
+   "isDeprecated": false
+  },
+  "UMich-Merit": {
+   "isDeprecated": false
+  },
+  "UPL-1.0": {
+   "isDeprecated": false
+  },
+  "URT-RLE": {
+   "isDeprecated": false
+  },
+  "Ubuntu-font-1.0": {
+   "isDeprecated": false
+  },
+  "UnRAR": {
+   "isDeprecated": false
+  },
+  "Unicode-3.0": {
+   "isDeprecated": false
+  },
+  "Unicode-DFS-2015": {
+   "isDeprecated": false
+  },
+  "Unicode-DFS-2016": {
+   "isDeprecated": false
+  },
+  "Unicode-TOU": {
+   "isDeprecated": false
+  },
+  "UnixCrypt": {
+   "isDeprecated": false
+  },
+  "Unlicense": {
+   "isDeprecated": false
+  },
+  "Unlicense-libtelnet": {
+   "isDeprecated": false
+  },
+  "Unlicense-libwhirlpool": {
+   "isDeprecated": false
+  },
+  "VOSTROM": {
+   "isDeprecated": false
+  },
+  "VSL-1.0": {
+   "isDeprecated": false
+  },
+  "Vim": {
+   "isDeprecated": false
+  },
+  "Vixie-Cron": {
+   "isDeprecated": false
+  },
+  "W3C": {
+   "isDeprecated": false
+  },
+  "W3C-19980720": {
+   "isDeprecated": false
+  },
+  "W3C-20150513": {
+   "isDeprecated": false
+  },
+  "WTFNMFPL": {
+   "isDeprecated": false
+  },
+  "WTFPL": {
+   "isDeprecated": false
+  },
+  "Watcom-1.0": {
+   "isDeprecated": false
+  },
+  "Widget-Workshop": {
+   "isDeprecated": false
+  },
+  "WordNet": {
+   "isDeprecated": false
+  },
+  "Wsuipa": {
+   "isDeprecated": false
+  },
+  "X11": {
+   "isDeprecated": false
+  },
+  "X11-distribute-modifications-variant": {
+   "isDeprecated": false
+  },
+  "X11-no-permit-persons": {
+   "isDeprecated": false
+  },
+  "X11-swapped": {
+   "isDeprecated": false
+  },
+  "XFree86-1.1": {
+   "isDeprecated": false
+  },
+  "XSkat": {
+   "isDeprecated": false
+  },
+  "Xdebug-1.03": {
+   "isDeprecated": false
+  },
+  "Xerox": {
+   "isDeprecated": false
+  },
+  "Xfig": {
+   "isDeprecated": false
+  },
+  "Xnet": {
+   "isDeprecated": false
+  },
+  "YPL-1.0": {
+   "isDeprecated": false
+  },
+  "YPL-1.1": {
+   "isDeprecated": false
+  },
+  "ZPL-1.1": {
+   "isDeprecated": false
+  },
+  "ZPL-2.0": {
+   "isDeprecated": false
+  },
+  "ZPL-2.1": {
+   "isDeprecated": false
+  },
+  "Zed": {
+   "isDeprecated": false
+  },
+  "Zeeff": {
+   "isDeprecated": false
+  },
+  "Zend-2.0": {
+   "isDeprecated": false
+  },
+  "Zimbra-1.3": {
+   "isDeprecated": false
+  },
+  "Zimbra-1.4": {
+   "isDeprecated": false
+  },
+  "Zlib": {
+   "isDeprecated": false
+  },
+  "any-OSI": {
+   "isDeprecated": false
+  },
+  "any-OSI-perl-modules": {
+   "isDeprecated": false
+  },
+  "atc-game": {
+   "isDeprecated": false
+  },
+  "bcrypt-Solar-Designer": {
+   "isDeprecated": false
+  },
+  "blessing": {
+   "isDeprecated": false
+  },
+  "bzip2-1.0.5": {
+   "isDeprecated": true
+  },
+  "bzip2-1.0.6": {
+   "isDeprecated": false
+  },
+  "check-cvs": {
+   "isDeprecated": false
+  },
+  "checkmk": {
+   "isDeprecated": false
+  },
+  "copyleft-next-0.3.0": {
+   "isDeprecated": false
+  },
+  "copyleft-next-0.3.1": {
+   "isDeprecated": false
+  },
+  "curl": {
+   "isDeprecated": false
+  },
+  "cve-tou": {
+   "isDeprecated": false
+  },
+  "diffmark": {
+   "isDeprecated": false
+  },
+  "dtoa": {
+   "isDeprecated": false
+  },
+  "dvipdfm": {
+   "isDeprecated": false
+  },
+  "eCos-2.0": {
+   "isDeprecated": true
+  },
+  "eGenix": {
+   "isDeprecated": false
+  },
+  "etalab-2.0": {
+   "isDeprecated": false
+  },
+  "fwlw": {
+   "isDeprecated": false
+  },
+  "gSOAP-1.3b": {
+   "isDeprecated": false
+  },
+  "generic-xts": {
+   "isDeprecated": false
+  },
+  "gnuplot": {
+   "isDeprecated": false
+  },
+  "gtkbook": {
+   "isDeprecated": false
+  },
+  "hdparm": {
+   "isDeprecated": false
+  },
+  "hyphen-bulgarian": {
+   "isDeprecated": false
+  },
+  "iMatix": {
+   "isDeprecated": false
+  },
+  "jove": {
+   "isDeprecated": false
+  },
+  "libpng-1.6.35": {
+   "isDeprecated": false
+  },
+  "libpng-2.0": {
+   "isDeprecated": false
+  },
+  "libselinux-1.0": {
+   "isDeprecated": false
+  },
+  "libtiff": {
+   "isDeprecated": false
+  },
+  "libutil-David-Nugent": {
+   "isDeprecated": false
+  },
+  "lsof": {
+   "isDeprecated": false
+  },
+  "magaz": {
+   "isDeprecated": false
+  },
+  "mailprio": {
+   "isDeprecated": false
+  },
+  "man2html": {
+   "isDeprecated": false
+  },
+  "metamail": {
+   "isDeprecated": false
+  },
+  "mpi-permissive": {
+   "isDeprecated": false
+  },
+  "mpich2": {
+   "isDeprecated": false
+  },
+  "mplus": {
+   "isDeprecated": false
+  },
+  "ngrep": {
+   "isDeprecated": false
+  },
+  "pkgconf": {
+   "isDeprecated": false
+  },
+  "pnmstitch": {
+   "isDeprecated": false
+  },
+  "psfrag": {
+   "isDeprecated": false
+  },
+  "psutils": {
+   "isDeprecated": false
+  },
+  "python-ldap": {
+   "isDeprecated": false
+  },
+  "radvd": {
+   "isDeprecated": false
+  },
+  "snprintf": {
+   "isDeprecated": false
+  },
+  "softSurfer": {
+   "isDeprecated": false
+  },
+  "ssh-keyscan": {
+   "isDeprecated": false
+  },
+  "swrule": {
+   "isDeprecated": false
+  },
+  "threeparttable": {
+   "isDeprecated": false
+  },
+  "ulem": {
+   "isDeprecated": false
+  },
+  "w3m": {
+   "isDeprecated": false
+  },
+  "wwl": {
+   "isDeprecated": false
+  },
+  "wxWindows": {
+   "isDeprecated": true
+  },
+  "xinetd": {
+   "isDeprecated": false
+  },
+  "xkeyboard-config-Zinoviev": {
+   "isDeprecated": false
+  },
+  "xlock": {
+   "isDeprecated": false
+  },
+  "xpp": {
+   "isDeprecated": false
+  },
+  "xzoom": {
+   "isDeprecated": false
+  },
+  "zlib-acknowledgement": {
+   "isDeprecated": false
+  }
+ },
+ "source": "https://github.com/spdx/license-list-data (json/licenses.json, json/exceptions.json)"
+}

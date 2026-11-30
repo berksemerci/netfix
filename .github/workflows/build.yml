@@ -8,47 +8,94 @@ on:
   pull_request:
 
 permissions:
-  contents: write # needed to attach files to a GitHub release on tags
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # License gates. Every build depends on this job, and the release job depends
+  # on the builds, so nothing is packaged or published if a check fails.
+  license:
+    name: License checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # The toolchain is pinned in rust-toolchain.toml (its standard library is
+      # linked into every binary and listed in the notices).
+      - name: Read pinned toolchain
+        id: toolchain
+        run: echo "channel=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+
+      - name: Install Rust ${{ steps.toolchain.outputs.channel }}
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.channel }}
+
+      - name: Fetch crates
+        run: cargo fetch --locked
+
+      # Fails when third_party/notices.json is stale or a linked crate breaks the
+      # license policy (see THIRD_PARTY_NOTICES.md).
+      - name: Check third-party inventory
+        run: python3 scripts/third_party.py --check
+
+      - name: Unit tests (packaging scripts)
+        run: python3 -m unittest discover -s scripts/tests -v
+
+      # Independent second check with deny.toml: allowed licenses, banned crates,
+      # crates only from crates.io.
+      - name: cargo-deny (licenses, bans, sources)
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          arguments: --locked
+          command: check licenses bans sources
+
+      - name: cargo-deny (advisories, informational)
+        uses: EmbarkStudios/cargo-deny-action@v2
+        continue-on-error: true
+        with:
+          arguments: --locked
+          command: check advisories
+
   build:
     name: ${{ matrix.name }}
+    needs: license
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - name: windows-x86_64
+            platform: windows
             os: windows-latest
           - name: linux-x86_64
+            platform: linux
             os: ubuntu-22.04
           - name: macos-universal
+            platform: macos
             os: macos-latest
             targets: aarch64-apple-darwin,x86_64-apple-darwin
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+      - name: Read pinned toolchain
+        id: toolchain
+        shell: bash
+        run: echo "channel=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+
+      - name: Install Rust ${{ steps.toolchain.outputs.channel }}
+        uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: ${{ steps.toolchain.outputs.channel }}
           targets: ${{ matrix.targets }}
 
       - uses: Swatinem/rust-cache@v2
 
       - name: Fetch crates
         run: cargo fetch --locked
-
-      # Fails when third_party/notices.json is stale or a linked crate has an
-      # unknown or copyleft license (see THIRD_PARTY_NOTICES.md).
-      - name: Check third-party licenses
-        shell: bash
-        run: |
-          if [ "$RUNNER_OS" = "Windows" ]; then py=python; else py=python3; fi
-          "$py" scripts/third_party.py --check --no-fetch
 
       - name: Install Linux build dependencies
         if: runner.os == 'Linux'
@@ -60,7 +107,11 @@ jobs:
       - name: Version
         id: ver
         shell: bash
-        run: echo "version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)" >> "$GITHUB_OUTPUT"
+        run: |
+          ver="$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"
+          echo "version=$ver" >> "$GITHUB_OUTPUT"
+          echo "name=netfix-$ver-${{ matrix.name }}" >> "$GITHUB_OUTPUT"
+          rustup show active-toolchain
 
       # ---------------------------------------------------------------- Windows
       - name: Build (Windows)
@@ -71,13 +122,20 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $name = "netfix-${{ steps.ver.outputs.version }}-${{ matrix.name }}"
+          $name = "${{ steps.ver.outputs.name }}"
           New-Item -ItemType Directory -Force "dist/$name" | Out-Null
           Copy-Item target/release/netfix-gui.exe, target/release/netfix.exe, README.md, LICENSE "dist/$name/"
           python scripts/third_party.py --text windows "dist/$name/THIRD_PARTY_NOTICES.txt"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/third_party.py --sbom windows "dist/$name.spdx.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item "dist/$name/THIRD_PARTY_NOTICES.txt" "dist/$name-THIRD_PARTY_NOTICES.txt"
           Compress-Archive -Path "dist/$name/*" -DestinationPath "dist/$name.zip"
+
+      # dumpbin for the linkage check.
+      - name: MSVC developer environment
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
 
       # ------------------------------------------------------------------ Linux
       - name: Build (Linux)
@@ -87,10 +145,15 @@ jobs:
       - name: Package (Linux)
         if: runner.os == 'Linux'
         run: |
-          name="netfix-${{ steps.ver.outputs.version }}-${{ matrix.name }}"
+          name="${{ steps.ver.outputs.name }}"
           mkdir -p "dist/$name"
           cp target/release/netfix-gui target/release/netfix README.md LICENSE "dist/$name/"
+          # Desktop launcher and icon (copy to ~/.local/share/applications and
+          # ~/.local/share/icons/hicolor/256x256/apps to add NetFix to the menu).
+          cp packaging/linux/netfix.desktop "dist/$name/"
+          cp assets/icon/netfix-256.png "dist/$name/netfix.png"
           python3 scripts/third_party.py --text linux "dist/$name/THIRD_PARTY_NOTICES.txt"
+          python3 scripts/third_party.py --sbom linux "dist/$name.spdx.json"
           cp "dist/$name/THIRD_PARTY_NOTICES.txt" "dist/$name-THIRD_PARTY_NOTICES.txt"
           tar -C dist -czf "dist/$name.tar.gz" "$name"
 
@@ -105,7 +168,7 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           ver="${{ steps.ver.outputs.version }}"
-          name="netfix-$ver-${{ matrix.name }}"
+          name="${{ steps.ver.outputs.name }}"
           mkdir -p "dist/$name"
           for bin in netfix-gui netfix; do
             lipo -create \
@@ -113,10 +176,24 @@ jobs:
               "target/x86_64-apple-darwin/release/$bin" \
               -output "dist/$name/$bin"
           done
+          cp README.md LICENSE "dist/$name/"
+          python3 scripts/third_party.py --text macos "dist/$name/THIRD_PARTY_NOTICES.txt"
+          python3 scripts/third_party.py --sbom macos "dist/$name.spdx.json"
+          cp "dist/$name/THIRD_PARTY_NOTICES.txt" "dist/$name-THIRD_PARTY_NOTICES.txt"
           # Minimal app bundle so the GUI opens with a double click.
           app="dist/$name/NetFix.app"
-          mkdir -p "$app/Contents/MacOS"
+          mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
           mv "dist/$name/netfix-gui" "$app/Contents/MacOS/netfix-gui"
+          # The app keeps its notices when it is moved out of the package.
+          cp LICENSE "dist/$name/THIRD_PARTY_NOTICES.txt" "$app/Contents/Resources/"
+          # App icon: NetFix.icns from the 1024 px logo (scripts/make_icons.py).
+          iconset="$RUNNER_TEMP/NetFix.iconset"
+          mkdir -p "$iconset"
+          for s in 16 32 128 256 512; do
+            sips -z $s $s assets/icon/netfix-1024.png --out "$iconset/icon_${s}x${s}.png" >/dev/null
+            sips -z $((s*2)) $((s*2)) assets/icon/netfix-1024.png --out "$iconset/icon_${s}x${s}@2x.png" >/dev/null
+          done
+          iconutil -c icns "$iconset" -o "$app/Contents/Resources/NetFix.icns"
           cat > "$app/Contents/Info.plist" <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -126,32 +203,56 @@ jobs:
             <key>CFBundleIdentifier</key><string>app.netfix.gui</string>
             <key>CFBundleExecutable</key><string>netfix-gui</string>
             <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleIconFile</key><string>NetFix</string>
             <key>CFBundleShortVersionString</key><string>$ver</string>
             <key>CFBundleVersion</key><string>$ver</string>
             <key>LSMinimumSystemVersion</key><string>11.0</string>
             <key>NSHighResolutionCapable</key><true/>
           </dict></plist>
           EOF
-          # Ad-hoc signature (required to run on Apple Silicon).
+          # Ad-hoc signature (required to run on Apple Silicon); signs the
+          # Resources too, so they must be in place before this.
           codesign --force --deep --sign - "$app"
           codesign --force --sign - "dist/$name/netfix"
-          cp README.md LICENSE "dist/$name/"
-          python3 scripts/third_party.py --text macos "dist/$name/THIRD_PARTY_NOTICES.txt"
-          cp "dist/$name/THIRD_PARTY_NOTICES.txt" "dist/$name-THIRD_PARTY_NOTICES.txt"
           (cd dist && zip -qry "$name.zip" "$name")
 
-      # ---------------------------------------------------------------- Publish
+      # ----------------------------------------------------------- Verification
+      # The shipped binaries may only link OS libraries (anything else would have
+      # to be shipped and licensed with NetFix). Prints the dependency lists.
+      - name: Check linkage
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then py=python; else py=python3; fi
+          d="dist/${{ steps.ver.outputs.name }}"
+          case "${{ matrix.platform }}" in
+            windows) bins=("$d/netfix-gui.exe" "$d/netfix.exe") ;;
+            linux)   bins=("$d/netfix-gui" "$d/netfix") ;;
+            macos)   bins=("$d/NetFix.app/Contents/MacOS/netfix-gui" "$d/netfix") ;;
+          esac
+          "$py" scripts/check_linkage.py "${{ matrix.platform }}" "${bins[@]}"
+
+      # LICENSE, THIRD_PARTY_NOTICES.txt (for this version), README.md, the
+      # executables, the macOS in-app copies and the SBOM must all be there.
+      - name: Verify package
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then py=python; else py=python3; fi
+          name="${{ steps.ver.outputs.name }}"
+          if [ "${{ matrix.platform }}" = linux ]; then archive="dist/$name.tar.gz"; else archive="dist/$name.zip"; fi
+          "$py" scripts/verify_package.py "$archive" "${{ matrix.platform }}" \
+            --version "${{ steps.ver.outputs.version }}" --sbom "dist/$name.spdx.json"
+
       # Per-job checksums (sha256sum format) for the workflow artifact; the release
-      # gets one combined netfix-<version>-SHA256SUMS.txt from the checksums job.
+      # gets one combined netfix-<version>-SHA256SUMS.txt from the release job.
       - name: Checksums
         shell: bash
         run: |
           shopt -s nullglob
           cd dist
           if command -v sha256sum >/dev/null; then sum=sha256sum; else sum="shasum -a 256"; fi
-          out="netfix-${{ steps.ver.outputs.version }}-${{ matrix.name }}.sha256"
+          out="${{ steps.ver.outputs.name }}.sha256"
           # Git Bash marks binary mode with "*"; normalize to "<hash>  <file>".
-          $sum *.zip *.tar.gz *-THIRD_PARTY_NOTICES.txt | sed 's/ \*/  /' > "$out"
+          $sum *.zip *.tar.gz *-THIRD_PARTY_NOTICES.txt *.spdx.json | sed 's/ \*/  /' > "$out"
           cat "$out"
 
       - name: Upload artifact
@@ -162,24 +263,20 @@ jobs:
             dist/*.zip
             dist/*.tar.gz
             dist/*-THIRD_PARTY_NOTICES.txt
+            dist/*.spdx.json
             dist/*.sha256
           if-no-files-found: error
 
-      - name: Attach to GitHub release (tags only)
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            dist/*.zip
-            dist/*.tar.gz
-            dist/*-THIRD_PARTY_NOTICES.txt
-
-  # One SHA256SUMS file covering every release asset of all three platforms.
-  checksums:
-    name: SHA256SUMS
-    needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+  # Publishes a tag only when the license checks and every platform's build,
+  # linkage check and package verification passed: all assets plus one
+  # SHA256SUMS file covering them.
+  release:
+    name: Release (SHA256SUMS)
+    needs: [license, build]
+    if: startsWith(github.ref, 'refs/tags/v') && needs.license.result == 'success' && needs.build.result == 'success'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # attach files to the GitHub release
     steps:
       - uses: actions/checkout@v4
         with:
@@ -209,4 +306,10 @@ jobs:
       - name: Attach to GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          files: ${{ steps.sums.outputs.file }}
+          fail_on_unmatched_files: true
+          files: |
+            assets/*.zip
+            assets/*.tar.gz
+            assets/*-THIRD_PARTY_NOTICES.txt
+            assets/*.spdx.json
+            ${{ steps.sums.outputs.file }}
