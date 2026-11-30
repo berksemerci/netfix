@@ -11,9 +11,20 @@ app embeds.
     python scripts/third_party.py --check         # CI: fail if the file is stale
     python scripts/third_party.py --text linux THIRD_PARTY_NOTICES.txt
 
-Every mode fails (exit code 1) when a component has no license or a license
-expression that does not allow a permissive choice (GPL, LGPL, AGPL, SSPL,
-unknown, ...). Standard SPDX texts used as fallbacks live in ``licenses/``.
+License policy (generate and --check fail with a list of all violations):
+
+* A component is used under licenses from ALLOWED only. When its expression has
+  alternatives, the license NetFix uses is chosen deterministically (MIT, then
+  Apache-2.0, then the first allowed alternative) and recorded in its note.
+* An expression that offers a copyleft alternative, uses a LicenseRef-* or any id
+  outside ALLOWED needs an entry in EXCEPTIONS (crate, exact expression, license
+  used, justification). Stale exceptions fail too.
+* A crate without license metadata, or without any license text, always fails.
+* Crates that build or link native code must be reviewed in NATIVE_REVIEW.
+
+The Rust standard library and compiler-builtins, which rustc links into every
+binary, are added as SYNTHETIC components. Standard license texts used when a
+crate does not ship one live in ``licenses/``.
 
 Python 3.9+, standard library only.
 """
@@ -43,17 +54,73 @@ PLATFORMS: Dict[str, Tuple[str, ...]] = {
 }
 PLATFORM_ORDER = list(PLATFORMS)
 
-PERMISSIVE = {
-    "MIT", "MIT-0", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib", "0BSD",
-    "Unicode-3.0", "Unicode-DFS-2016", "CC0-1.0", "BSL-1.0", "OFL-1.1", "Ubuntu-font-1.0",
-    "LicenseRef-UFL-1.0", "Unlicense",
+# ---------------------------------------------------------------- license policy
+# Licenses a component may be used under without further review: the permissive
+# ids the current dependency graph needs plus a few standard permissive ones.
+# No weak or strong copyleft. Every other id needs an entry in EXCEPTIONS.
+ALLOWED = {
+    "MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib", "0BSD",
+    "Unicode-3.0", "BSL-1.0", "CC0-1.0", "OFL-1.1",
 }
-WEAK_COPYLEFT = {"MPL-2.0"}
-ALLOWED = PERMISSIVE | WEAK_COPYLEFT
-# Allowed "<license> WITH <exception>" pairs.
-ALLOWED_EXCEPTIONS = {("Apache-2.0", "LLVM-exception")}
-# SPDX ids whose standard text file has another name.
-SPDX_FILE_ALIASES = {"LicenseRef-UFL-1.0": "Ubuntu-font-1.0"}
+# Preference when an expression offers alternatives ("A OR B"): MIT, then
+# Apache-2.0, then the first allowed alternative in the order written.
+PREFERENCE = ("MIT", "Apache-2.0")
+# Copyleft (or otherwise reciprocal) license families. An expression that merely
+# offers one of these as an alternative still needs an EXCEPTIONS entry, so a
+# reviewer confirms which side NetFix uses.
+COPYLEFT_ID = re.compile(
+    r"^(A?GPL|LGPL|MPL|EPL|EUPL|CDDL|CPL|OSL|SSPL|CECILL|CC-BY-SA|RPL|QPL|MS-RL|"
+    r"Sleepycat|NPL|APSL|Artistic|ODbL)", re.I)
+
+# Explicit, reviewed exceptions. Each entry must match the crate's license
+# expression exactly; a stale or unused entry also fails the check.
+#   crate: (exact expression, license NetFix uses it under, one-line justification)
+EXCEPTIONS: Dict[str, Tuple[str, str, str]] = {
+    "self_cell": (
+        "Apache-2.0 OR GPL-2.0-only",
+        "Apache-2.0",
+        "Dual-licensed; NetFix takes the Apache-2.0 option (the GPL text is not shipped).",
+    ),
+    "epaint_default_fonts": (
+        "(MIT OR Apache-2.0) AND OFL-1.1 AND Ubuntu-font-1.0",
+        "MIT AND OFL-1.1 AND Ubuntu-font-1.0",
+        "Ubuntu Light is embedded unmodified; the Ubuntu Font Licence 1.0 allows "
+        "redistributing unmodified fonts bundled with any software.",
+    ),
+}
+
+# Crates whose declared license is permissive but that bundle third-party files
+# under other licenses which end up (in generated form) in the binaries. Their
+# license texts are kept in the notices, including copyleft ones.
+#   crate: (finding shown in the note, extra directories whose texts are included)
+# Empty on purpose: winit's native Wayland backend was dropped (eframe without
+# the "wayland" feature) because it pulled in wayland-protocols-plasma, which
+# bundles LGPL-2.1 protocol files. Linux uses X11 (XWayland on Wayland
+# desktops). Any crate shipping GPL-family texts fails the check unless listed.
+BUNDLED: Dict[str, Tuple[str, Tuple[str, ...]]] = {}
+
+# Crates that build or link native code, after manual review. A crate in the
+# linked set that has a `links` key, a cc/cmake/bindgen/pkg-config build
+# dependency or ships prebuilt native libraries must be listed here.
+#   crate: (feature that would compile bundled C/C++/ObjC sources or None, finding)
+NATIVE_REVIEW: Dict[str, Tuple[Optional[str], str]] = {
+    "objc-sys": ("unstable-exception",
+                 "links the macOS system libobjc; extern/exception.m (crate's own code, MIT) "
+                 "is compiled only with the unstable-exception feature"),
+    "wayland-backend": ("log",
+                        "dlopen()s the system libwayland-client; src/sys/*/log_shim.c (crate's "
+                        "own code, MIT) is compiled only with the log feature"),
+    "wayland-sys": (None, "pkg-config probe only; with the dlopen feature libwayland is loaded "
+                          "at runtime from the system"),
+    "x11-dl": (None, "pkg-config probe only; libX11 and friends are dlopen()ed from the system"),
+    "smithay-client-toolkit": (None, "pkg-config build dependency unused by default; no native "
+                                     "sources"),
+    "windows_x86_64_msvc": (None, "ships a generated import library (windows.0.52.0.lib) for "
+                                  "Windows system DLLs; covered by the crate's MIT OR Apache-2.0"),
+}
+NATIVE_BUILD_DEPS = {"cc", "cmake", "bindgen", "pkg-config", "vcpkg", "nasm-rs", "autotools"}
+NATIVE_SOURCE_EXT = {".c", ".cc", ".cpp", ".cxx", ".m", ".mm", ".s", ".asm"}
+NATIVE_LIB_EXT = {".a", ".lib", ".so", ".dylib", ".dll", ".o", ".obj"}
 
 LICENSE_NAME = re.compile(r"(licen[cs]e|copying|notice|ofl|ufl|copyright|authors)", re.I)
 FONT_EXT = {".ttf", ".otf", ".woff", ".woff2"}
@@ -63,6 +130,10 @@ SKIP_EXT = {
     ".bin", ".gz", ".zip", ".a", ".lib", ".dll", ".so", ".dylib",
 } | FONT_EXT
 MAX_TEXT_BYTES = 512 * 1024
+# A shipped GPL-family text is left out only when it belongs to the copyleft
+# alternative an EXCEPTIONS entry declines (e.g. self_cell's GPL text). Anywhere
+# else it means the crate bundles copyleft material: the check fails unless the
+# crate is reviewed in BUNDLED, and then the text is kept in the notices.
 COPYLEFT_TEXT = re.compile(r"GNU (LESSER |LIBRARY |AFFERO )?GENERAL PUBLIC LICENSE", re.I)
 
 # Extra information shown next to specific crates.
@@ -74,10 +145,39 @@ NOTES = {
     ),
 }
 
+# Code rustc links statically into every binary that `cargo metadata` does not
+# list. Kept version-less so --check does not depend on the local toolchain.
+RUST_URL = "https://github.com/rust-lang/rust"
+SYNTHETIC = [
+    {
+        "name": "Rust standard library (std, core, alloc, …)",
+        "version": "stable toolchain",
+        "license": "MIT OR Apache-2.0",
+        "url": RUST_URL,
+        "note": "Linked statically into every Rust binary by rustc (not listed by cargo "
+                "metadata), including the standard library's internal copies of crates such as "
+                "hashbrown, libc, cfg-if, memchr, miniz_oxide, adler2, addr2line, gimli, object, "
+                "rustc-demangle, std_detect, unwind and windows-link, depending on the target "
+                "(all MIT-compatible: MIT OR Apache-2.0, Unlicense OR MIT, 0BSD OR MIT OR "
+                "Apache-2.0).",
+        "texts": [("LICENSE-MIT", "MIT"), ("LICENSE-APACHE", "Apache-2.0")],
+    },
+    {
+        "name": "compiler-builtins (incl. portions of LLVM compiler-rt)",
+        "version": "stable toolchain",
+        "license": "MIT OR Apache-2.0",
+        "url": RUST_URL,
+        "note": "Low-level compiler intrinsics linked statically by rustc. Portions ported "
+                "from LLVM compiler-rt are licensed Apache-2.0 WITH LLVM-exception (text "
+                "included); the bundled libm port is MIT.",
+        "texts": [("LICENSE-MIT", "MIT"), ("LICENSE-APACHE", "Apache-2.0"),
+                  ("LLVM-exception", "LLVM-exception")],
+    },
+]
+
 # Signatures used to tell which SPDX licenses a shipped file already covers.
 SIGNATURES = [
     ("MIT", r"permission is hereby granted, free of charge"),
-    ("MIT-0", r"permission is hereby granted, free of charge"),
     ("Apache-2.0", r"apache license[\s,]+version 2\.0"),
     ("LLVM-exception", r"llvm exceptions to the apache 2\.0 license"),
     ("BSD-2-Clause", r"redistribution and use in source and binary forms"),
@@ -86,14 +186,10 @@ SIGNATURES = [
     ("0BSD", r"permission to use, copy, modify,? and/or distribute this software"),
     ("Zlib", r"provided ['‘]as-is['’], without any express or implied"),
     ("Unicode-3.0", r"unicode license|unicode, inc\. license agreement"),
-    ("Unicode-DFS-2016", r"unicode license|unicode, inc\. license agreement"),
-    ("CC0-1.0", r"\bcc0\b|creative commons legal code"),
+    ("CC0-1.0", r"cc0|creative commons legal code"),
     ("BSL-1.0", r"boost software license"),
     ("OFL-1.1", r"sil open font license"),
     ("Ubuntu-font-1.0", r"ubuntu font licen[cs]e"),
-    ("LicenseRef-UFL-1.0", r"ubuntu font licen[cs]e"),
-    ("MPL-2.0", r"mozilla public license,? (version|v\.?) ?2\.0"),
-    ("Unlicense", r"this is free and unencumbered software"),
 ]
 
 
@@ -122,7 +218,9 @@ def run_cargo(*args: str) -> str:
 
 
 def linked_packages(triple: str) -> Dict[str, dict]:
-    """Packages compiled into the shipped binaries for `triple`, keyed by id."""
+    """Packages compiled into the shipped binaries for `triple`, keyed by id.
+
+    Each package dict gets a "_features" key with the features enabled for it."""
     meta = json.loads(run_cargo(
         "metadata", "--format-version", "1", "--filter-platform", triple, "--locked"))
     packages = {p["id"]: p for p in meta["packages"]}
@@ -145,7 +243,7 @@ def linked_packages(triple: str) -> Dict[str, dict]:
                 continue
             seen.add(pid)
             stack.append(pid)
-    return {pid: packages[pid] for pid in seen}
+    return {pid: dict(packages[pid], _features=nodes[pid].get("features", [])) for pid in seen}
 
 
 # ------------------------------------------------------------ SPDX expressions
@@ -214,14 +312,40 @@ def parse_expr(expr: str):
     return tree
 
 
-def allowed(tree, ids: Set[str]) -> bool:
+def satisfied(tree, ids: Set[str]) -> bool:
+    """True when using the licenses in `ids` satisfies the expression."""
     if tree[0] == "id":
-        _, name, exc = tree
-        if exc is None:
-            return name in ids
-        return (name, exc) in ALLOWED_EXCEPTIONS and name in ids
-    results = [allowed(child, ids) for child in tree[1]]
+        return id_str(tree) in ids
+    results = [satisfied(child, ids) for child in tree[1]]
     return any(results) if tree[0] == "or" else all(results)
+
+
+def id_str(node) -> str:
+    _, name, exc = node
+    return name if exc is None else f"{name} WITH {exc}"
+
+
+def choose(tree) -> Optional[List[str]]:
+    """Licenses from ALLOWED NetFix uses the component under, or None.
+
+    OR: prefer an alternative that is exactly MIT, then exactly Apache-2.0, then
+    the first alternative that can be satisfied. AND: every part is required."""
+    if tree[0] == "id":
+        return [id_str(tree)] if id_str(tree) in ALLOWED else None
+    picks = [choose(child) for child in tree[1]]
+    if tree[0] == "and":
+        if any(p is None for p in picks):
+            return None
+        return [x for p in picks for x in p]
+    options = [p for p in picks if p is not None]
+    for pref in PREFERENCE:
+        if [pref] in options:
+            return [pref]
+    return options[0] if options else None
+
+
+def has_alternatives(tree) -> bool:
+    return tree[0] == "or" or tree[0] == "and" and any(has_alternatives(c) for c in tree[1])
 
 
 def license_ids(tree) -> List[Tuple[str, Optional[str]]]:
@@ -288,15 +412,101 @@ def covered_ids(texts: List[str]) -> Set[str]:
 
 
 def spdx_text(spdx: str) -> str:
-    path = SPDX_DIR / f"{SPDX_FILE_ALIASES.get(spdx, spdx)}.txt"
+    path = SPDX_DIR / f"{spdx}.txt"
     if not path.is_file():
-        raise PolicyError(f"missing standard license text {path.relative_to(ROOT)}")
+        raise PolicyError(f"missing standard license text {path.relative_to(ROOT).as_posix()}")
     return normalize(path.read_text(encoding="utf-8"))
 
 
+def is_copyleft(ident: str) -> bool:
+    return bool(COPYLEFT_ID.match(ident))
+
+
 # ------------------------------------------------------------------ inventory
-def collect(fetch: bool = True) -> Tuple[dict, List[str]]:
-    """Returns (notices document, list of weak-copyleft component descriptions)."""
+class Report:
+    """What the policy decided, printed after a successful run."""
+
+    def __init__(self) -> None:
+        self.used: Dict[str, int] = {}  # license used under -> number of components
+        self.exceptions: List[str] = []
+        self.native: List[str] = []
+        self.bundled: List[str] = []
+
+
+def policy(label: str, name: str, expr: str, tree, problems: List[str],
+           report: Report) -> Optional[List[str]]:
+    """Licenses the component is used under, or None (problem recorded)."""
+    ids = [id_str(("id", n, e)) for n, e in license_ids(tree)]
+    needs_review = [i for i in ids if i.startswith("LicenseRef-") or is_copyleft(i)]
+    chosen = choose(tree)
+    exc = EXCEPTIONS.get(name)
+    if exc is None:
+        if needs_review:
+            problems.append(f"{label}: {expr!r} contains {', '.join(needs_review)}; add an "
+                            "EXCEPTIONS entry (expression, license used, justification)")
+            return None
+        if chosen is None:
+            problems.append(f"{label}: {expr!r} has no alternative on the allow list "
+                            f"({', '.join(sorted(ALLOWED))}); add an EXCEPTIONS entry if it "
+                            "is acceptable")
+            return None
+        return chosen
+    exc_expr, used, why = exc
+    if exc_expr != expr:
+        problems.append(f"{label}: EXCEPTIONS entry is for {exc_expr!r} but the crate now "
+                        f"declares {expr!r}; review and update it")
+        return None
+    used_tree = parse_expr(used)
+    used_ids = [id_str(("id", n, e)) for n, e in license_ids(used_tree)]
+    if has_alternatives(used_tree) or not satisfied(tree, set(used_ids)) or \
+            any(is_copyleft(i) for i in used_ids):
+        problems.append(f"{label}: EXCEPTIONS 'used under' {used!r} is not a single "
+                        f"non-copyleft choice allowed by {expr!r}")
+        return None
+    report.exceptions.append(f"{name}: {expr} -> used under {used}. {why}")
+    return used_ids
+
+
+def native_findings(pkg: dict, problems: List[str], report: Report) -> None:
+    """Flags crates that compile, bundle or link native code; they must be reviewed."""
+    name, crate_dir = pkg["name"], Path(pkg["manifest_path"]).parent
+    build_deps = sorted({d["name"] for d in pkg.get("dependencies", [])
+                         if d.get("kind") == "build"} & NATIVE_BUILD_DEPS)
+    sources, libs = [], []
+    for path in crate_dir.rglob("*"):
+        rel = path.relative_to(crate_dir)
+        if any(part in ("target", ".git", "tests", "benches", "examples") for part in rel.parts):
+            continue
+        ext = path.suffix.lower()
+        if ext in NATIVE_SOURCE_EXT and path.is_file():
+            sources.append(rel.as_posix())
+        elif ext in NATIVE_LIB_EXT and path.is_file() and not LICENSE_NAME.search(path.stem):
+            libs.append(rel.as_posix())
+    if not (pkg.get("links") or build_deps or libs):
+        return
+    why = "; ".join(filter(None, [
+        f"links={pkg['links']}" if pkg.get("links") else "",
+        f"build-deps {', '.join(build_deps)}" if build_deps else "",
+        f"prebuilt {', '.join(sorted(libs))}" if libs else "",
+        f"{len(sources)} native source files" if sources else "",
+    ]))
+    label = f"{name} {pkg['version']}"
+    review = NATIVE_REVIEW.get(name)
+    if review is None:
+        problems.append(f"{label}: builds or links native code ({why}); review it (licenses of "
+                        "bundled third-party sources must be captured) and add it to "
+                        "NATIVE_REVIEW")
+        return
+    feature, finding = review
+    if feature is not None and feature in pkg.get("_features", []):
+        state = f"feature {feature} ON: bundled sources are compiled"
+    else:
+        state = "no bundled native code compiled"
+    report.native.append(f"{label} ({why}; {state}): {finding}")
+
+
+def collect(fetch: bool = True) -> Tuple[dict, Report]:
+    """Returns (notices document, policy report)."""
     if fetch:
         run_cargo("fetch", "--locked")
     by_id: Dict[str, dict] = {}
@@ -304,14 +514,18 @@ def collect(fetch: bool = True) -> Tuple[dict, List[str]]:
     for platform, triples in PLATFORMS.items():
         for triple in triples:
             for pid, pkg in linked_packages(triple).items():
+                if pid in by_id:
+                    pkg["_features"] = sorted(set(pkg["_features"]) |
+                                              set(by_id[pid]["_features"]))
                 by_id[pid] = pkg
                 platforms.setdefault(pid, set()).add(platform)
 
     problems: List[str] = []
-    weak: List[str] = []
+    report = Report()
     texts: List[str] = []
     text_index: Dict[str, int] = {}
     components = []
+    seen_crates: Set[str] = set()
 
     def text_id(text: str) -> int:
         # Texts that differ only in whitespace/line wrapping are the same text.
@@ -321,54 +535,71 @@ def collect(fetch: bool = True) -> Tuple[dict, List[str]]:
             texts.append(text)
         return text_index[key]
 
-    ordered = sorted(by_id.values(), key=lambda p: (p["name"].lower(), p["version"]))
-    for pkg in ordered:
+    def used_note(tree, used: List[str]) -> str:
+        return f"Used under {' AND '.join(used)}." if has_alternatives(tree) else ""
+
+    def add(comp: dict, entries: List[Tuple[str, str]], used: List[str]) -> None:
+        refs, seen_titles = [], set()
+        for title, text in entries:
+            key = (title, text_id(text))
+            if key not in seen_titles:
+                seen_titles.add(key)
+                refs.append({"title": title, "id": key[1]})
+        comp["texts"] = refs
+        components.append(comp)
+        for lic in used:
+            report.used[lic] = report.used.get(lic, 0) + 1
+
+    for pkg in sorted(by_id.values(), key=lambda p: (p["name"].lower(), p["version"])):
         name, version = pkg["name"], pkg["version"]
-        crate_dir = Path(pkg["manifest_path"]).parent
-        expr = (pkg.get("license") or "").strip()
-        files = candidate_files(crate_dir)
-        if not expr and pkg.get("license_file"):
-            expr = f"LicenseRef-{name}"
-            lf = (crate_dir / pkg["license_file"]).resolve()
-            if lf.is_file() and all(p.resolve() != lf for _, p in files):
-                files.append((Path(pkg["license_file"]).as_posix(), lf))
+        seen_crates.add(name)
         label = f"{name} {version}"
+        crate_dir = Path(pkg["manifest_path"]).parent
+        native_findings(pkg, problems, report)
+        expr = (pkg.get("license") or "").strip()
         if not expr:
-            problems.append(f"{label}: no license declared")
+            lf = pkg.get("license_file")
+            problems.append(f"{label}: no SPDX license expression in its metadata" +
+                            (f" (only license-file = {lf!r})" if lf else ""))
             continue
         try:
             tree = parse_expr(expr)
+            used = policy(label, name, expr, tree, problems, report)
         except PolicyError as exc:
             problems.append(f"{label}: {exc}")
             continue
-        extra_ok = {expr} if expr == f"LicenseRef-{name}" else set()
-        if not allowed(tree, ALLOWED | extra_ok):
-            problems.append(f"{label}: license {expr!r} is not on the allow list")
+        if used is None:
             continue
-        if not allowed(tree, PERMISSIVE | extra_ok):
-            weak.append(f"{label} ({expr})")
 
         entries: List[Tuple[str, str]] = []
+        bundled = BUNDLED.get(name)
+        files = candidate_files(crate_dir)
+        if bundled:
+            report.bundled.append(f"{label}: {bundled[0]}")
+            for rel in bundled[1]:
+                for path in sorted((crate_dir / rel).glob("*")):
+                    files.append((f"{rel}/{path.name}", path))
+        copyleft_alt = name in EXCEPTIONS and any(
+            is_copyleft(i) for i, _ in license_ids(tree))
         for title, path in files:
             raw = read_text(path)
             if raw is None or not raw.strip():
                 continue
-            # A shipped copy of a copyleft alternative NetFix does not use (e.g. the
-            # GPL text of an "Apache-2.0 OR GPL-2.0-only" crate) is left out.
-            # The policy never allows GPL-family licenses, so such a text is never needed.
             if COPYLEFT_TEXT.search(raw[:2000]):
-                continue
+                if copyleft_alt:
+                    continue  # text of the copyleft alternative NetFix does not use
+                if not bundled:
+                    problems.append(f"{label}: ships a GPL-family license text ({title}) "
+                                    f"although its expression is {expr!r}; review what it "
+                                    "covers and add a BUNDLED entry")
+                    continue
             entries.append((title, normalize(raw)))
         have = covered_ids([t for _, t in entries])
-        # Standard texts for the (allowed) licenses whose text the crate does not ship.
-        # Disallowed alternatives of an OR (e.g. "Apache-2.0 OR GPL-2.0-only") are not
-        # the license NetFix uses, so their texts are not added.
-        ids = license_ids(tree)
-        chosen = [(s, e) for s, e in ids if allowed(("id", s, e), ALLOWED | extra_ok)]
-        for spdx, exc in chosen:
-            for ident in (spdx, exc):
-                if ident is None or ident in have or ident.startswith("LicenseRef-") and \
-                        ident not in SPDX_FILE_ALIASES:
+        # Standard texts of the licenses NetFix uses the crate under, when the crate
+        # does not ship them itself.
+        for lic in used:
+            for ident in lic.split(" WITH "):
+                if ident in have:
                     continue
                 try:
                     entries.append((ident, spdx_text(ident)))
@@ -378,42 +609,54 @@ def collect(fetch: bool = True) -> Tuple[dict, List[str]]:
         if not entries:
             problems.append(f"{label}: no license text found")
             continue
-
-        note = NOTES.get(name, "")
-        if len(chosen) < len(ids):
-            names = " / ".join(s if e is None else f"{s} WITH {e}" for s, e in chosen)
-            note = f"{note} Used under {names}.".strip()
-        if not allowed(tree, PERMISSIVE | extra_ok):
-            mpl = "MPL-2.0 (file-level copyleft): unmodified; source code at " + (
-                pkg.get("repository") or f"https://crates.io/crates/{name}")
-            note = f"{note} {mpl}".strip()
-        seen_titles: Set[Tuple[str, int]] = set()
-        refs = []
-        for title, text in entries:
-            key = (title, text_id(text))
-            if key not in seen_titles:
-                seen_titles.add(key)
-                refs.append({"title": title, "id": key[1]})
-        components.append({
+        add({
             "name": name,
             "version": version,
             "license": expr,
             "url": pkg.get("repository") or pkg.get("homepage") or
             f"https://crates.io/crates/{name}",
             "platforms": [p for p in PLATFORM_ORDER if p in platforms[pkg["id"]]],
-            "note": note,
-            "texts": refs,
-        })
+            "note": " ".join(filter(None, [NOTES.get(name, ""), BUNDLED.get(name, ("",))[0],
+                                           used_note(tree, used)])),
+        }, entries, used)
+
+    for syn in SYNTHETIC:
+        tree = parse_expr(syn["license"])
+        used = policy(syn["name"], syn["name"], syn["license"], tree, problems, report)
+        if used is None:
+            continue
+        try:
+            entries = [(title, spdx_text(spdx)) for title, spdx in syn["texts"]]
+        except PolicyError as err:
+            problems.append(f"{syn['name']}: {err}")
+            continue
+        add({
+            "name": syn["name"],
+            "version": syn["version"],
+            "license": syn["license"],
+            "url": syn["url"],
+            "platforms": list(PLATFORM_ORDER),
+            "note": f"{syn['note']} {used_note(tree, used)}".strip(),
+        }, entries, used)
+
+    for stale in sorted(set(EXCEPTIONS) - seen_crates):
+        problems.append(f"EXCEPTIONS entry {stale!r} matches no linked crate; remove it")
+    for stale in sorted(set(BUNDLED) - seen_crates):
+        problems.append(f"BUNDLED entry {stale!r} matches no linked crate; remove it")
+    for stale in sorted(set(NATIVE_REVIEW) - seen_crates):
+        problems.append(f"NATIVE_REVIEW entry {stale!r} matches no linked crate; remove it")
 
     if problems:
-        raise PolicyError("license policy violations:\n  " + "\n  ".join(problems))
+        raise PolicyError(f"license policy violations ({len(problems)}):\n  - " +
+                          "\n  - ".join(problems))
+    components.sort(key=lambda c: (c["name"].lower(), c["version"]))
     doc = {
         "schema": 1,
         "generated_by": "scripts/third_party.py",
         "texts": texts,
         "components": components,
     }
-    return doc, weak
+    return doc, report
 
 
 def dumps(doc: dict) -> str:
@@ -454,12 +697,21 @@ def write(path: Path, content: str) -> None:
         fh.write(content)
 
 
-def summary(doc: dict, weak: List[str]) -> str:
+def summary(doc: dict, report: Report) -> str:
     counts = ", ".join(
         f"{p} {sum(1 for c in doc['components'] if p in c['platforms'])}" for p in PLATFORM_ORDER)
     lines = [f"{len(doc['components'])} components ({counts}), {len(doc['texts'])} distinct texts"]
-    if weak:
-        lines.append("weak copyleft (MPL-2.0, allowed): " + ", ".join(weak))
+    used = ", ".join(f"{k} {v}" for k, v in sorted(report.used.items(), key=lambda x: (-x[1], x[0])))
+    lines.append(f"used under: {used}")
+    unused = sorted(ALLOWED - {i for k in report.used for i in k.split(" WITH ")})
+    if unused:
+        lines.append(f"allowed but not needed now: {', '.join(unused)}")
+    lines.append(f"exceptions ({len(report.exceptions)}):")
+    lines += [f"  - {e}" for e in report.exceptions]
+    lines.append(f"bundled third-party material ({len(report.bundled)}):")
+    lines += [f"  - {b}" for b in report.bundled]
+    lines.append(f"native code ({len(report.native)} crates, see NATIVE_REVIEW):")
+    lines += [f"  - {n}" for n in sorted(report.native)]
     return "\n".join(lines)
 
 
@@ -487,7 +739,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     try:
-        doc, weak = collect(fetch=not args.no_fetch)
+        doc, report = collect(fetch=not args.no_fetch)
     except PolicyError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
@@ -499,10 +751,10 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(f"error: {rel} is out of date; run `python scripts/third_party.py` and commit "
                   "the result", file=sys.stderr)
             return 1
-        print(f"{rel} is up to date\n{summary(doc, weak)}")
+        print(f"{rel} is up to date\n{summary(doc, report)}")
         return 0
     write(NOTICES, content)
-    print(f"wrote {rel} ({len(content.encode('utf-8'))} bytes)\n{summary(doc, weak)}")
+    print(f"wrote {rel} ({len(content.encode('utf-8'))} bytes)\n{summary(doc, report)}")
     return 0
 
 

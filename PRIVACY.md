@@ -42,7 +42,12 @@ NetFix stores two preferences from its **Settings** page, your **language** (`en
 - **macOS:** `~/Library/Application Support/netfix`
 - **Linux:** `~/.config/netfix`
 
-Delete that folder to remove it. NetFix writes no log files. The activity log in the app is kept
+Before its first DNS or proxy change, NetFix also saves your **original DNS and proxy settings**
+to `network-backup.json` in the same folder, so you can restore them. It contains only those
+settings (interface names, DNS server addresses, proxy server and bypass list). It is deleted
+when you restore it or choose *Forget backup*.
+
+Delete that folder to remove all of this. NetFix writes no log files. The activity log in the app is kept
 in memory only.
 
 The proxy feature, by design, writes the settings you choose into your system's configuration:
@@ -79,6 +84,7 @@ Questions or concerns: open an issue at <https://github.com/berksemerci/netfix/i
 - Seçtiğiniz DNS sağlayıcısı veya proxy, o andan itibaren trafiğinizi kendi gizlilik politikasına
   göre işler. Bağlantılar (Bana bir kahve ısmarla, kaynak kod vb.) yalnızca tıkladığınızda
   tarayıcınızda açılır.
-- Yalnızca Ayarlar sayfasındaki dil ve tema tercihleri saklanır (yukarıdaki klasörler).
+- Yalnızca Ayarlar sayfasındaki dil ve tema tercihleri ile, ilk DNS/proxy değişikliğinden önce
+  alınan orijinal ayar yedeği (`network-backup.json`) saklanır (yukarıdaki klasörler).
   Günlük dosyası yazılmaz.
 - Sorular için: <https://github.com/berksemerci/netfix/issues>

@@ -35,6 +35,7 @@ find the clearest Wi-Fi channel for your router.
 |---|---|
 | ⚡ **Quick Fix** | Flushes the DNS cache and renews your IP address with one click. This solves most "connected but no internet" problems. |
 | 🌐 **DNS switcher** | Switch between Automatic (DHCP), **Google DNS** (8.8.8.8) and **OpenDNS** (208.67.222.222). The DNS cache is flushed after every change. |
+| 🛟 **Backup & restore** | Before its first change, NetFix saves your original DNS and proxy settings. One click restores them, even custom company DNS. |
 | 🔌 **System proxy** | Set or remove a system-wide HTTP/HTTPS proxy with a bypass list. Input is validated before anything changes. |
 | 📶 **Wi-Fi channel advisor** | Scans nearby networks, scores every channel by interference and tells you which channel to set on your router. |
 | 📡 **Network status** | Shows interfaces, IP addresses, gateway, DNS servers and proxy settings at a glance. |
@@ -81,7 +82,9 @@ Get the latest version from the [**Releases**](https://github.com/berksemerci/ne
 |---|---|---|
 | **Windows** 10/11 (x64) | `netfix-<version>-windows-x86_64.zip` | Extract the zip and double-click `netfix-gui.exe`. |
 | **macOS** 11+ (Apple Silicon & Intel) | `netfix-<version>-macos-universal.zip` | Extract the zip and open `NetFix.app`. |
-| **Linux** x64 (glibc 2.35+) | `netfix-<version>-linux-x86_64.tar.gz` | Run `tar xzf netfix-*.tar.gz`, then `./netfix-gui`. |
+| **Linux** x64 (glibc 2.35+, X11 or XWayland) | `netfix-<version>-linux-x86_64.tar.gz` | Run `tar xzf netfix-*.tar.gz`, then `./netfix-gui`. |
+
+Each release also has a `netfix-<version>-SHA256SUMS.txt` file. Use it to check that your download is intact: `sha256sum -c netfix-<version>-SHA256SUMS.txt --ignore-missing`, or `Get-FileHash <file>` in PowerShell.
 
 > [!NOTE]
 > The builds are not code-signed yet, so you may see a warning the first time you open them.
@@ -151,6 +154,8 @@ $ sudo netfix wifi
 | `netfix proxy-clear` | Remove the system proxy |
 | `netfix status` | Show the network status |
 | `netfix wifi` | Scan Wi-Fi and recommend the clearest channel |
+| `netfix backup` | Show the saved backup of your original DNS/proxy settings |
+| `netfix restore` | Restore the DNS/proxy settings you had before NetFix changed them |
 | `netfix about` | Version, license and project links (no admin rights needed) |
 | `netfix licenses` | NetFix's license and all third-party notices (no admin rights needed) |
 
@@ -244,7 +249,7 @@ If NetFix saved you some time, consider buying me a coffee:
 
 You'll also find a *Buy me a coffee* button on the app's **About** page.
 
-Bug reports and feature requests are welcome in [Issues](https://github.com/berksemerci/netfix/issues).
+Bug reports and feature requests are welcome in [Issues](https://github.com/berksemerci/netfix/issues). Please report security problems privately, as described in [SECURITY.md](SECURITY.md).
 
 ## License
 

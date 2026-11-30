@@ -2,7 +2,8 @@
 
 NetFix is released under the [MIT License](LICENSE). The downloadable packages (Windows, macOS and
 Linux) also contain third-party Rust crates that are compiled into the `netfix-gui` and `netfix`
-binaries, each distributed under its own license.
+binaries, plus the parts of the Rust standard library and runtime that the compiler links into
+every Rust program, each distributed under its own license.
 
 ## Where to find the full license texts
 
@@ -17,18 +18,73 @@ the binaries (no build-time, test-only or procedural-macro crates). You can read
 - **On the release page:** `netfix-<version>-<platform>-THIRD_PARTY_NOTICES.txt`
 - **Inside each package:** `THIRD_PARTY_NOTICES.txt`, next to `LICENSE`
 
-When a crate does not ship a license file, the standard text of its license from the
-[SPDX License List](https://spdx.org/licenses/) is used. These texts are stored in
+When a crate does not ship the text of the license NetFix uses it under, the standard text from
+the [SPDX License List](https://spdx.org/licenses/) is added. These texts are stored in
 [`licenses/`](licenses/).
 
-The build workflow regenerates the inventory on every build and **fails** if it is out of date, if a
-component has no license, or if its license does not allow a permissive choice (GPL, LGPL, AGPL,
-SSPL, unknown, …).
+## License policy
+
+The build workflow regenerates the inventory on every build (`scripts/third_party.py --check`) and
+**fails**, listing every problem, if the inventory is out of date or a component breaks the policy:
+
+- **Allowed licenses:** `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Zlib`, `0BSD`,
+  `Unicode-3.0`, `BSL-1.0`, `CC0-1.0`, `OFL-1.1`. No weak or strong copyleft (MPL, LGPL, GPL, …).
+- **Choice between alternatives:** when an expression offers alternatives (`MIT OR Apache-2.0`),
+  NetFix uses the component under MIT if offered, otherwise Apache-2.0, otherwise the first allowed
+  alternative. The choice is recorded in the component's note (“Used under MIT.”).
+- **Explicit exceptions:** an expression that contains a copyleft alternative, a `LicenseRef-*`
+  or any license outside the allowed list fails unless the crate is listed — with its exact
+  expression, the license used and a justification — in the `EXCEPTIONS` table of the script. An
+  entry whose expression no longer matches, or whose crate is gone, also fails.
+- A crate **without license metadata**, or without any license text, always fails.
+- Crates that build or link **native code** (a `links` key, a `cc` / `cmake` / `bindgen` /
+  `pkg-config` build dependency, or prebuilt libraries) and crates that **bundle third-party
+  material** under other licenses must be reviewed in the script (`NATIVE_REVIEW`, `BUNDLED`).
+
+### Exceptions
+
+| Crate | License expression | Used under | Why |
+|---|---|---|---|
+| `self_cell` | `Apache-2.0 OR GPL-2.0-only` | `Apache-2.0` | Dual-licensed; NetFix takes the Apache-2.0 option. The GPL text is not shipped. |
+| `epaint_default_fonts` | `(MIT OR Apache-2.0) AND OFL-1.1 AND Ubuntu-font-1.0` | `MIT AND OFL-1.1 AND Ubuntu-font-1.0` | The Ubuntu Light font is embedded unmodified; the Ubuntu Font Licence 1.0 allows redistributing unmodified fonts bundled with any software. |
+
+### Bundled third-party material
+
+No crate bundles third-party material under another license into the binaries. The check fails
+if a linked crate ships a GPL-family license text that isn't explained here.
+
+NetFix 0.6.0 dropped winit's native Wayland backend. It pulled in `wayland-protocols-plasma`,
+which bundles KDE protocol files under LGPL-2.1. On Linux the app now uses X11, which runs
+through XWayland on Wayland desktops.
+
+### Native code
+
+No third-party C, C++, Objective-C or assembly sources are compiled into the binaries. The crates
+that could build or link native code were reviewed:
+
+| Crate | Platform | Finding |
+|---|---|---|
+| `objc-sys` | macOS | Links the system `libobjc`. Its own `exception.m` is compiled only with the `unstable-exception` feature, which is off. |
+| `wayland-backend` | Linux | Loads the system `libwayland-client` at runtime. Its own `log_shim.c` is compiled only with the `log` feature, which is off. |
+| `wayland-sys`, `x11-dl`, `smithay-client-toolkit` | Linux | `pkg-config` build dependency only; the X11 / Wayland libraries are loaded at runtime from the system. Wayland is used only for clipboard access. |
+| `windows_x86_64_msvc` | Windows | Ships a generated import library for Windows system DLLs, covered by the crate's MIT OR Apache-2.0 license. |
+
+The script lists these crates on every run and fails when a new one appears.
 
 ## Overview
 
 The table lists the main components by role; the generated inventory has the complete list
-(about 130 crates on Windows, 150 on macOS and 170 on Linux).
+(130 components on Windows, 149 on macOS and 160 on Linux).
+
+### Rust runtime (all platforms)
+
+`rustc` statically links parts of the Rust toolchain into every binary. `cargo metadata` does not
+list them, so the inventory adds them explicitly:
+
+| Component | License |
+|---|---|
+| Rust standard library (`std`, `core`, `alloc`, …), including its internal copies of `hashbrown`, `libc`, `memchr`, `miniz_oxide`, `addr2line`, `gimli`, `object`, `rustc-demangle`, … | MIT OR Apache-2.0 — **used under MIT** |
+| `compiler-builtins`, including portions of LLVM compiler-rt | MIT OR Apache-2.0 — **used under MIT**; the LLVM-derived parts are Apache-2.0 WITH LLVM-exception (text included) |
 
 ### User interface (all platforms)
 
@@ -45,7 +101,7 @@ The table lists the main components by role; the generated inventory has the com
 | skrifa, read-fonts, font-types, harfrust (font loading and shaping) | MIT OR Apache-2.0 / MIT |
 | vello_cpu, vello_common, peniko, kurbo, color | Apache-2.0 OR MIT |
 | image, png, zune-jpeg, tiff, moxcms | MIT OR Apache-2.0 / MIT / BSD-3-Clause OR Apache-2.0 |
-| self_cell | Apache-2.0 OR GPL-2.0-only — **used under Apache-2.0** |
+| self_cell | Apache-2.0 OR GPL-2.0-only — **used under Apache-2.0** (see [Exceptions](#exceptions)) |
 
 ### Fonts bundled in egui (`epaint_default_fonts`, all platforms)
 
@@ -79,14 +135,26 @@ The fonts are embedded in the binaries; their license files are part of the noti
 | Windows | clipboard-win, error-code | BSL-1.0 |
 | macOS | objc2, objc2-foundation, objc2-app-kit, block2 and related crates | MIT / Zlib OR Apache-2.0 OR MIT |
 | macOS | core-foundation, core-graphics, cgl | MIT OR Apache-2.0 |
-| Linux | wayland-client, wayland-protocols, smithay-client-toolkit, smithay-clipboard, calloop | MIT |
+| Linux | x11-dl, x11rb (X11); wayland-client, smithay-clipboard, calloop (Wayland clipboard support only) | MIT |
 | Linux | x11rb, x11-dl, xkbcommon-dl, xkeysym | MIT OR Apache-2.0 / MIT |
 | Linux | rustix, linux-raw-sys | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
 | Linux | wl-clipboard-rs, libc | MIT OR Apache-2.0 |
 
-## System libraries and fonts
+## System libraries, not redistributed
 
-NetFix uses each operating system's own libraries and fonts at runtime. They are part of the
+The binaries are linked dynamically against each operating system's C runtime. These libraries
+are part of the operating system (or its standard runtime) and are **not shipped** in the packages:
+
+- **Windows** (`x86_64-pc-windows-msvc`): the Universal C Runtime (UCRT) and the Visual C++
+  runtime (`vcruntime140.dll`), and the Win32 system DLLs (`kernel32`, `user32`, `ws2_32`,
+  `iphlpapi`, `wlanapi`, …).
+- **Linux** (`x86_64-unknown-linux-gnu`): glibc (`libc`, `libm`, `libpthread`, `libdl`) and
+  `libgcc_s` (stack unwinding).
+- **macOS**: `libSystem` (C library, math, threads), `libobjc` and the system frameworks.
+
+## System tools and fonts
+
+NetFix also uses each operating system's own libraries, tools and fonts at runtime. They are part of the
 operating system, are **not redistributed** with NetFix and are not covered by these notices —
 for example Windows' Segoe UI / Consolas fonts, the Win32 system DLLs (such as `wlanapi.dll`) and
 built-in tools such as `ipconfig` and `netsh`; the macOS system frameworks (AppKit, Foundation,
@@ -96,11 +164,29 @@ as NetworkManager (`nmcli`) or systemd-resolved where available.
 
 ## Copyleft components
 
-The packages contain **no GPL, LGPL or AGPL code**. This is enforced in CI: the build fails if a
-component's license expression has no permissive option. Dual-licensed crates that also offer a
-copyleft license (currently `self_cell`: Apache-2.0 OR GPL-2.0-only) are used under their
-permissive license. No MPL-2.0 (weak, file-level copyleft) crates are included at present; if one
-is added, the script lists it and records where its source code is available.
+**The packages contain no GPL, LGPL, AGPL or MPL code on any platform.** The release workflow
+enforces this. Dual-licensed crates that also offer a copyleft license (currently `self_cell`)
+are used under their permissive license and must be listed in the [exceptions](#exceptions)
+table.
+
+## Verifying downloads
+
+Every release has a `netfix-<version>-SHA256SUMS.txt` file with the SHA-256 checksum of each
+release asset (all packages and `THIRD_PARTY_NOTICES.txt` files) in the standard `sha256sum`
+format (`<hash>  <file name>`). Download it next to the files and run:
+
+```sh
+sha256sum -c --ignore-missing netfix-<version>-SHA256SUMS.txt      # Linux
+shasum -a 256 -c --ignore-missing netfix-<version>-SHA256SUMS.txt  # macOS
+```
+
+On Windows (PowerShell), compare the result with the matching line of the file:
+
+```powershell
+(Get-FileHash .\netfix-<version>-windows-x86_64.zip -Algorithm SHA256).Hash.ToLower()
+```
+
+Builds of other commits carry a per-platform `.sha256` file in their workflow artifacts.
 
 ## Trademarks
 
