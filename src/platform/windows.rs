@@ -787,3 +787,424 @@ pub fn open_url(url: &str) -> Result<()> {
         .map(|_| ())
         .map_err(|e| anyhow::anyhow!(t!("Could not open the browser: {e}", "Tarayıcı açılamadı: {e}")))
 }
+
+// ----------------------------------------------------------- backup/restore
+
+/// HKLM key holding the WinHTTP proxy (`WinHttpSettings`, REG_BINARY), which
+/// is what `netsh winhttp set/reset proxy` writes.
+const WINHTTP_KEY: &str = r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Internet Settings\Connections";
+const WINHTTP_VALUE: &str = "WinHttpSettings";
+
+/// `extra` keys used in the Windows backup.
+const X_GUID: &str = "guid";
+const X_IF_INDEX: &str = "if_index";
+const X_DHCP_SERVERS: &str = "dhcp_servers";
+const X_WINHTTP_HEX: &str = "winhttp_settings_hex";
+const X_AUTO_CONFIG_URL: &str = "auto_config_url";
+
+/// One PowerShell call that prints the settings as compact JSON. Static DNS
+/// is the per-interface registry value `NameServer` (non-empty = static);
+/// `DhcpNameServer` holds what DHCP handed out. Locale independent.
+/// The script contains no double quotes (they don't survive the Windows
+/// command-line round trip into powershell.exe reliably).
+const READ_SCRIPT: &str = r#"$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+function Get-Val($k, $n) { if ($k -and ($k.PSObject.Properties.Name -contains $n)) { $k.$n } else { $null } }
+function Get-Str($k, $n) { $v = Get-Val $k $n; if ($null -eq $v) { $null } else { [string]$v } }
+$dns = New-Object System.Collections.Generic.List[object]
+foreach ($a in @(Get-NetAdapter | Where-Object Status -eq 'Up')) {
+  $g = [string]$a.InterfaceGuid
+  $k = Get-ItemProperty -LiteralPath ('HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\' + $g) -ErrorAction SilentlyContinue
+  $dns.Add([ordered]@{ name = [string]$a.Name; guid = $g; index = [long]$a.ifIndex; name_server = (Get-Str $k 'NameServer'); dhcp_name_server = (Get-Str $k 'DhcpNameServer') })
+}
+$i = Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings' -ErrorAction SilentlyContinue
+$c = Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Internet Settings\Connections' -ErrorAction SilentlyContinue
+$w = Get-Val $c 'WinHttpSettings'
+$hex = $null
+if ($null -ne $w) { $hex = -join (@($w) | ForEach-Object { ([byte]$_).ToString('x2') }) }
+$pe = Get-Val $i 'ProxyEnable'
+$pen = $null
+if ($null -ne $pe) { $pen = [long]$pe }
+[ordered]@{ dns = $dns.ToArray(); proxy_enable = $pen; proxy_server = (Get-Str $i 'ProxyServer'); proxy_override = (Get-Str $i 'ProxyOverride'); auto_config_url = (Get-Str $i 'AutoConfigURL'); winhttp_hex = $hex } | ConvertTo-Json -Depth 5 -Compress"#;
+
+/// Lists every adapter (any status) as `{GUID}<TAB>Name`.
+const ADAPTERS_SCRIPT: &str = r#"[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+Get-NetAdapter | ForEach-Object { [string]$_.InterfaceGuid + [char]9 + [string]$_.Name }"#;
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(untagged)]
+enum OneOrMany<T> {
+    Many(Vec<T>),
+    One(T),
+}
+
+impl<T> OneOrMany<T> {
+    fn into_vec(self) -> Vec<T> {
+        match self {
+            OneOrMany::Many(v) => v,
+            OneOrMany::One(x) => vec![x],
+        }
+    }
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct RawSettings {
+    #[serde(default)]
+    dns: Option<OneOrMany<RawDns>>,
+    proxy_enable: Option<i64>,
+    proxy_server: Option<String>,
+    proxy_override: Option<String>,
+    auto_config_url: Option<String>,
+    winhttp_hex: Option<String>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct RawDns {
+    name: String,
+    guid: Option<String>,
+    index: Option<i64>,
+    name_server: Option<String>,
+    dhcp_name_server: Option<String>,
+}
+
+/// Splits a registry `NameServer` / `DhcpNameServer` value ("1.1.1.1,8.8.8.8",
+/// or space separated on older systems) into addresses, in order.
+fn parse_name_servers(s: &str) -> Vec<String> {
+    s.split([',', ' ', ';', '\t'])
+        .map(str::trim)
+        .filter(|x| !x.is_empty())
+        .map(String::from)
+        .collect()
+}
+
+/// True for an even-length, non-empty string of hex digits.
+fn is_hex(s: &str) -> bool {
+    !s.is_empty() && s.len() % 2 == 0 && s.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// Turns the JSON printed by [`READ_SCRIPT`] into backup records.
+fn parse_settings_json(json: &str) -> Result<(Vec<crate::backup::DnsBackup>, crate::backup::ProxyBackup)> {
+    use std::collections::BTreeMap;
+    let raw: RawSettings = serde_json::from_str(json.trim().trim_start_matches('\u{feff}'))?;
+
+    let dns = raw
+        .dns
+        .map(OneOrMany::into_vec)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|d| !d.name.trim().is_empty())
+        .map(|d| {
+            let statics = parse_name_servers(d.name_server.as_deref().unwrap_or(""));
+            let mut extra = BTreeMap::new();
+            if let Some(g) = d.guid.filter(|g| !g.trim().is_empty()) {
+                extra.insert(X_GUID.to_string(), g.trim().to_string());
+            }
+            if let Some(i) = d.index {
+                extra.insert(X_IF_INDEX.to_string(), i.to_string());
+            }
+            let dhcp = parse_name_servers(d.dhcp_name_server.as_deref().unwrap_or(""));
+            if !dhcp.is_empty() {
+                extra.insert(X_DHCP_SERVERS.to_string(), dhcp.join(","));
+            }
+            crate::backup::DnsBackup {
+                interface: d.name.trim().to_string(),
+                servers: (!statics.is_empty()).then_some(statics),
+                extra,
+            }
+        })
+        .collect();
+
+    let mut extra = BTreeMap::new();
+    if let Some(h) = raw.winhttp_hex.map(|h| h.trim().to_ascii_lowercase()).filter(|h| is_hex(h)) {
+        extra.insert(X_WINHTTP_HEX.to_string(), h);
+    }
+    if let Some(u) = raw.auto_config_url {
+        extra.insert(X_AUTO_CONFIG_URL.to_string(), u);
+    }
+    let proxy = crate::backup::ProxyBackup {
+        enabled: raw.proxy_enable.unwrap_or(0) != 0,
+        server: raw.proxy_server,
+        bypass: raw.proxy_override,
+        extra,
+    };
+    Ok((dns, proxy))
+}
+
+/// Parses `{GUID}<TAB>Name` lines from [`ADAPTERS_SCRIPT`].
+fn parse_adapters(out: &str) -> Vec<(String, String)> {
+    out.lines()
+        .filter_map(|l| {
+            let (guid, name) = l.trim_start_matches('\u{feff}').split_once('\t')?;
+            let name = name.trim();
+            (!name.is_empty()).then(|| (guid.trim().to_string(), name.to_string()))
+        })
+        .collect()
+}
+
+/// Current name of a backed-up interface: matched by GUID first (survives a
+/// rename), then by name (case-insensitive). `None` = adapter is gone.
+fn resolve_interface(d: &crate::backup::DnsBackup, adapters: &[(String, String)]) -> Option<String> {
+    if let Some(g) = d.extra.get(X_GUID) {
+        if let Some((_, name)) = adapters.iter().find(|(ag, _)| ag.eq_ignore_ascii_case(g)) {
+            return Some(name.clone());
+        }
+    }
+    adapters
+        .iter()
+        .find(|(_, n)| n.eq_ignore_ascii_case(&d.interface))
+        .map(|(_, n)| n.clone())
+}
+
+/// Reads the current DNS (per active interface, IPv4) and proxy settings.
+pub fn read_network_settings() -> Result<(Vec<crate::backup::DnsBackup>, crate::backup::ProxyBackup)> {
+    let out = run("powershell", &["-NoProfile", "-NonInteractive", "-Command", READ_SCRIPT])?;
+    parse_settings_json(&out).map_err(|e| {
+        anyhow::anyhow!(t!(
+            "Could not read the current network settings: {e:#}",
+            "Mevcut ağ ayarları okunamadı: {e:#}"
+        ))
+    })
+}
+
+/// Restores DNS for one interface; returns the netsh output.
+fn restore_dns_one(name: &str, servers: Option<&[String]>) -> Result<String> {
+    let name_arg = format!("name={name}");
+    let mut log = String::new();
+    match servers {
+        Some([primary, rest @ ..]) => {
+            let out = run(
+                "netsh",
+                &["interface", "ipv4", "set", "dnsservers", &name_arg, "static", primary, "primary", "validate=no"],
+            )?;
+            push_nonempty(&mut log, &out);
+            for (i, srv) in rest.iter().enumerate() {
+                let index = format!("index={}", i + 2);
+                let out = run(
+                    "netsh",
+                    &["interface", "ipv4", "add", "dnsservers", &name_arg, srv, &index, "validate=no"],
+                )?;
+                push_nonempty(&mut log, &out);
+            }
+        }
+        _ => {
+            let out = run("netsh", &["interface", "ipv4", "set", "dnsservers", &name_arg, "source=dhcp"])?;
+            push_nonempty(&mut log, &out);
+        }
+    }
+    Ok(log)
+}
+
+/// Writes a WinINet string value, or deletes it when `None`.
+fn reg_set_or_delete(value: &str, data: Option<&str>) -> Result<()> {
+    match data {
+        Some(d) => reg_set(value, "REG_SZ", d),
+        None => {
+            // Deleting a value that does not exist fails: that is fine.
+            if run("reg", &["query", INET_KEY, "/v", value]).is_ok() {
+                run("reg", &["delete", INET_KEY, "/v", value, "/f"])?;
+            }
+            Ok(())
+        }
+    }
+}
+
+/// Applies a backup taken by `read_network_settings`; returns a log.
+/// Every step is attempted; if any fails, the error carries the full log.
+pub fn restore_network(b: &crate::backup::NetworkBackup) -> Result<String> {
+    let mut log = String::new();
+    let mut failures: Vec<String> = Vec::new();
+
+    // ---- DNS
+    let adapters = run("powershell", &["-NoProfile", "-NonInteractive", "-Command", ADAPTERS_SCRIPT])
+        .map(|o| parse_adapters(&o))
+        .unwrap_or_default();
+    for d in &b.dns {
+        let name = if adapters.is_empty() {
+            // Could not list adapters: try the saved name; netsh reports if it's gone.
+            Some(d.interface.clone())
+        } else {
+            resolve_interface(d, &adapters)
+        };
+        let Some(name) = name else {
+            log.push_str(&t!(
+                "→ '{}': adapter no longer exists, skipped\n",
+                "→ '{}': bağdaştırıcı artık yok, atlandı\n",
+                d.interface
+            ));
+            continue;
+        };
+        let servers = d.servers.as_deref().filter(|s| !s.is_empty());
+        match servers {
+            Some(s) => log.push_str(&t!(
+                "→ '{name}': restoring DNS {}\n",
+                "→ '{name}': DNS geri yükleniyor: {}\n",
+                s.join(", ")
+            )),
+            None => log.push_str(&t!(
+                "→ '{name}': restoring automatic DNS (DHCP)\n",
+                "→ '{name}': otomatik DNS (DHCP) geri yükleniyor\n"
+            )),
+        }
+        match restore_dns_one(&name, servers) {
+            Ok(out) => log.push_str(&out),
+            Err(e) => {
+                log.push_str(&format!("  ✗ {e:#}\n"));
+                failures.push(t!("DNS of '{name}'", "'{name}' DNS ayarı"));
+            }
+        }
+    }
+
+    // ---- WinINet (user proxy)
+    let p = &b.proxy;
+    log.push_str(ts(
+        "→ Restoring the user proxy (WinINet)...\n",
+        "→ Kullanıcı proxy'si geri yükleniyor (WinINet)...\n",
+    ));
+    let steps: [(&str, Result<()>); 4] = [
+        ("ProxyEnable", reg_set("ProxyEnable", "REG_DWORD", if p.enabled { "1" } else { "0" })),
+        ("ProxyServer", reg_set_or_delete("ProxyServer", p.server.as_deref())),
+        ("ProxyOverride", reg_set_or_delete("ProxyOverride", p.bypass.as_deref())),
+        ("AutoConfigURL", reg_set_or_delete("AutoConfigURL", p.extra.get(X_AUTO_CONFIG_URL).map(String::as_str))),
+    ];
+    for (v, r) in steps {
+        if let Err(e) = r {
+            log.push_str(&format!("  ✗ {v}: {e:#}\n"));
+            failures.push(v.to_string());
+        }
+    }
+    let show = |v: Option<&String>| v.cloned().unwrap_or_else(|| "-".to_string());
+    log.push_str(&format!(
+        "  ProxyEnable={}, ProxyServer={}, ProxyOverride={}, AutoConfigURL={}\n",
+        u8::from(p.enabled),
+        show(p.server.as_ref()),
+        show(p.bypass.as_ref()),
+        show(p.extra.get(X_AUTO_CONFIG_URL)),
+    ));
+
+    // ---- WinHTTP
+    log.push_str(ts("→ Restoring the WinHTTP proxy...\n", "→ WinHTTP proxy'si geri yükleniyor...\n"));
+    let winhttp = match p.extra.get(X_WINHTTP_HEX).filter(|h| is_hex(h)) {
+        Some(hex) => run("reg", &["add", WINHTTP_KEY, "/v", WINHTTP_VALUE, "/t", "REG_BINARY", "/d", hex, "/f"]),
+        None => run("netsh", &["winhttp", "reset", "proxy"]),
+    };
+    match winhttp {
+        Ok(out) => push_nonempty(&mut log, &out),
+        Err(e) => {
+            log.push_str(&format!("  ✗ {e:#}\n"));
+            failures.push("WinHTTP".to_string());
+        }
+    }
+
+    // ---- flush
+    match flush_dns() {
+        Ok(out) => {
+            log.push_str(&out);
+            log.push('\n');
+        }
+        Err(e) => {
+            log.push_str(&format!("  ✗ {e:#}\n"));
+            failures.push("ipconfig /flushdns".to_string());
+        }
+    }
+    log.push_str(ts(
+        "ℹ️  Open apps pick up the proxy change when restarted.",
+        "ℹ️  Açık uygulamalar proxy değişikliğini yeniden başlatıldıklarında alır.",
+    ));
+
+    if failures.is_empty() {
+        Ok(log)
+    } else {
+        bail!(
+            "{}\n{log}",
+            t!(
+                "Some settings could not be restored: {}",
+                "Bazı ayarlar geri yüklenemedi: {}",
+                failures.join(", ")
+            )
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Realistic output of READ_SCRIPT (Wi-Fi on DHCP, Ethernet static, a
+    // VPN adapter without a Tcpip key, WinINet proxy on with a PAC file).
+    const SAMPLE: &str = r#"{"dns":[{"name":"Wi-Fi","guid":"{5D1E3B2A-1C4F-4F0B-9E2D-0A1B2C3D4E5F}","index":17,"name_server":"","dhcp_name_server":"192.168.1.1 fd00::1"},{"name":"Ethernet 2","guid":"{AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE}","index":9,"name_server":"1.1.1.1,1.0.0.1","dhcp_name_server":null},{"name":"Kablosuz Ağ Bağlantısı","guid":"{11111111-2222-3333-4444-555555555555}","index":23,"name_server":null,"dhcp_name_server":null}],"proxy_enable":1,"proxy_server":"proxy.corp:8080","proxy_override":"*.corp;<local>","auto_config_url":"http://wpad/proxy.pac","winhttp_hex":"2800000000000000010000000000000000000000"}"#;
+
+    #[test]
+    fn script_has_no_double_quotes() {
+        assert!(!READ_SCRIPT.contains('"'));
+        assert!(!ADAPTERS_SCRIPT.contains('"'));
+    }
+
+    #[test]
+    fn name_servers() {
+        assert_eq!(parse_name_servers("1.1.1.1,8.8.8.8"), vec!["1.1.1.1", "8.8.8.8"]);
+        assert_eq!(parse_name_servers(" 10.0.0.1 10.0.0.2 "), vec!["10.0.0.1", "10.0.0.2"]);
+        assert!(parse_name_servers("").is_empty());
+    }
+
+    #[test]
+    fn hex_check() {
+        assert!(is_hex("2800000000000000"));
+        assert!(is_hex("0aFF"));
+        assert!(!is_hex(""));
+        assert!(!is_hex("abc"));
+        assert!(!is_hex("zz"));
+    }
+
+    #[test]
+    fn parses_settings() {
+        let (dns, proxy) = parse_settings_json(SAMPLE).unwrap();
+        assert_eq!(dns.len(), 3);
+        assert_eq!(dns[0].interface, "Wi-Fi");
+        assert_eq!(dns[0].servers, None);
+        assert_eq!(dns[0].extra.get(X_DHCP_SERVERS).unwrap(), "192.168.1.1,fd00::1");
+        assert_eq!(dns[0].extra.get(X_IF_INDEX).unwrap(), "17");
+        assert_eq!(dns[1].servers, Some(vec!["1.1.1.1".to_string(), "1.0.0.1".to_string()]));
+        assert_eq!(dns[1].extra.get(X_GUID).unwrap(), "{AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE}");
+        assert_eq!(dns[2].interface, "Kablosuz Ağ Bağlantısı");
+        assert_eq!(dns[2].servers, None);
+        assert!(proxy.enabled);
+        assert_eq!(proxy.server.as_deref(), Some("proxy.corp:8080"));
+        assert_eq!(proxy.bypass.as_deref(), Some("*.corp;<local>"));
+        assert_eq!(proxy.extra.get(X_AUTO_CONFIG_URL).unwrap(), "http://wpad/proxy.pac");
+        assert_eq!(proxy.extra.get(X_WINHTTP_HEX).unwrap(), "2800000000000000010000000000000000000000");
+    }
+
+    #[test]
+    fn parses_minimal_and_single_object() {
+        // No proxy values at all, a single adapter serialized as an object
+        // (older PowerShell), and a leading BOM.
+        let json = "\u{feff}{\"dns\":{\"name\":\"Ethernet\",\"guid\":\"{X}\",\"index\":4,\"name_server\":\"\",\"dhcp_name_server\":\"10.0.0.1\"},\"proxy_enable\":null,\"proxy_server\":null,\"proxy_override\":null,\"auto_config_url\":null,\"winhttp_hex\":null}";
+        let (dns, proxy) = parse_settings_json(json).unwrap();
+        assert_eq!(dns.len(), 1);
+        assert_eq!(dns[0].servers, None);
+        assert_eq!(proxy, crate::backup::ProxyBackup::default());
+
+        let (dns, _) = parse_settings_json(r#"{"dns":[],"proxy_enable":0}"#).unwrap();
+        assert!(dns.is_empty());
+    }
+
+    #[test]
+    fn adapters_and_resolution() {
+        let out = "{5D1E3B2A-1C4F-4F0B-9E2D-0A1B2C3D4E5F}\tWLAN\n{AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE}\tEthernet 2\n\n";
+        let adapters = parse_adapters(out);
+        assert_eq!(adapters.len(), 2);
+        let (dns, _) = parse_settings_json(SAMPLE).unwrap();
+        // Renamed Wi-Fi -> WLAN: found by GUID.
+        assert_eq!(resolve_interface(&dns[0], &adapters).as_deref(), Some("WLAN"));
+        assert_eq!(resolve_interface(&dns[1], &adapters).as_deref(), Some("Ethernet 2"));
+        // Gone.
+        assert_eq!(resolve_interface(&dns[2], &adapters), None);
+        // No GUID saved: by name, case-insensitive.
+        let d = crate::backup::DnsBackup {
+            interface: "ethernet 2".into(),
+            servers: None,
+            extra: Default::default(),
+        };
+        assert_eq!(resolve_interface(&d, &adapters).as_deref(), Some("Ethernet 2"));
+    }
+}

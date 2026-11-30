@@ -393,3 +393,202 @@ pub fn open_url(url: &str) -> Result<()> {
         .map(|_| ())
         .map_err(|e| anyhow::anyhow!(t!("Could not open the browser: {e}", "Tarayıcı açılamadı: {e}")))
 }
+
+// ----------------------------------------------------------- backup/restore
+
+/// Reads the current DNS and proxy settings of every service that
+/// `set_dns` / `set_proxy` would touch. Proxy settings are per service on
+/// macOS, so they are stored in `ProxyBackup.extra` under
+/// `"<service>\u{1f}<setting>"` keys (see [`crate::backup_parse_macos`]);
+/// the top-level fields summarise the first service with a proxy on.
+pub fn read_network_settings() -> Result<(Vec<crate::backup::DnsBackup>, crate::backup::ProxyBackup)> {
+    use crate::backup::{DnsBackup, ProxyBackup};
+    use crate::backup_parse_macos::{self as p, DnsServers};
+
+    let (services, _) = target_services()?;
+    let mut dns = Vec::new();
+    let mut proxy = ProxyBackup::default();
+    let mut summary_set = false;
+    for svc in &services {
+        let n = svc.name.as_str();
+
+        let out = run("networksetup", &["-getdnsservers", n])?;
+        let servers = match p::parse_dns_servers(&out) {
+            Some(DnsServers::Automatic) => None,
+            Some(DnsServers::Static(list)) => Some(list),
+            None => bail!(
+                "{}",
+                t!(
+                    "{n}: unexpected output from networksetup -getdnsservers: {}",
+                    "{n}: networksetup -getdnsservers beklenmeyen çıktı verdi: {}",
+                    out.trim()
+                )
+            ),
+        };
+        dns.push(DnsBackup { interface: svc.name.clone(), servers, extra: Default::default() });
+
+        let mut entries = Vec::new();
+        for (flag, suffix) in [
+            ("-getwebproxy", p::WEB),
+            ("-getsecurewebproxy", p::SECURE_WEB),
+            ("-getsocksfirewallproxy", p::SOCKS),
+        ] {
+            let out = run("networksetup", &[flag, n])?;
+            let entry = p::parse_proxy(&out).ok_or_else(|| {
+                anyhow::anyhow!(t!(
+                    "{n}: unexpected output from networksetup {flag}: {}",
+                    "{n}: networksetup {flag} beklenmeyen çıktı verdi: {}",
+                    out.trim()
+                ))
+            })?;
+            proxy.extra.insert(p::key(n, suffix), entry.encode());
+            entries.push(entry);
+        }
+
+        let bypass = p::parse_bypass(&run("networksetup", &["-getproxybypassdomains", n])?);
+        proxy.extra.insert(p::key(n, p::BYPASS), bypass.join("\n"));
+
+        // PAC / auto discovery are optional: skip them if unreadable.
+        let auto = p::parse_auto_proxy(&run_lenient("networksetup", &["-getautoproxyurl", n]));
+        if let Some(a) = &auto {
+            proxy.extra.insert(p::key(n, p::AUTO_PROXY), a.encode());
+        }
+        if let Some(d) = p::parse_auto_discovery(&run_lenient("networksetup", &["-getproxyautodiscovery", n])) {
+            proxy.extra.insert(p::key(n, p::AUTO_DISCOVERY), if d { "on" } else { "off" }.into());
+        }
+
+        if !summary_set {
+            let active = entries.iter().find(|e| e.enabled && e.has_server());
+            let pac = auto.as_ref().filter(|a| a.enabled && !a.url.is_empty());
+            if active.is_some() || pac.is_some() {
+                proxy.enabled = true;
+                proxy.server = active.and_then(|e| e.address()).or_else(|| pac.map(|a| a.url.clone()));
+                proxy.bypass = (!bypass.is_empty()).then(|| bypass.join(", "));
+                summary_set = true;
+            }
+        }
+    }
+    Ok((dns, proxy))
+}
+
+/// Applies a backup taken by `read_network_settings`; returns a log.
+/// Services that no longer exist are skipped; errors are collected per
+/// service and reported (as an error, so the backup is kept) at the end.
+pub fn restore_network(backup: &crate::backup::NetworkBackup) -> Result<String> {
+    use crate::backup_parse_macos as p;
+
+    let existing = p::parse_all_services(&run("networksetup", &["-listallnetworkservices"])?);
+
+    // Services in the backup, in order: DNS entries first, then proxy keys.
+    let mut names: Vec<&str> = backup.dns.iter().map(|d| d.interface.as_str()).collect();
+    for k in backup.proxy.extra.keys() {
+        if let Some((svc, _)) = p::split_key(k) {
+            if !names.contains(&svc) {
+                names.push(svc);
+            }
+        }
+    }
+
+    let mut log = t!("Restoring DNS and proxy settings...\n", "DNS ve proxy ayarları geri yükleniyor...\n");
+    let mut failed = 0usize;
+    for n in names {
+        if !existing.iter().any(|e| e == n) {
+            log.push_str(&t!(
+                "  ⚠ {n}: network service no longer exists, skipped\n",
+                "  ⚠ {n}: ağ servisi artık yok, atlandı\n"
+            ));
+            continue;
+        }
+        let errors = restore_service(n, backup);
+        if errors.is_empty() {
+            log.push_str(&t!("  ✓ {n}: restored\n", "  ✓ {n}: geri yüklendi\n"));
+        } else {
+            failed += 1;
+            for e in errors {
+                log.push_str(&format!("  ✗ {n}: {e}\n"));
+            }
+        }
+    }
+
+    match flush_dns() {
+        Ok(f) => log.push_str(&f),
+        Err(e) => log.push_str(&t!("  ⚠ DNS cache flush failed: {e}", "  ⚠ DNS önbelleği temizlenemedi: {e}")),
+    }
+    if failed > 0 {
+        bail!(
+            "{}\n{}",
+            log.trim_end(),
+            t!(
+                "{failed} service(s) could not be fully restored; the backup was kept.",
+                "{failed} servis tamamen geri yüklenemedi; yedek saklandı."
+            )
+        );
+    }
+    Ok(log.trim_end().to_string())
+}
+
+/// Restores one service; returns the errors (empty = success).
+fn restore_service(n: &str, backup: &crate::backup::NetworkBackup) -> Vec<String> {
+    use crate::backup_parse_macos::{self as p, AutoProxy, ProxyEntry};
+
+    let mut errors = Vec::new();
+    let mut exec = |args: &[&str]| {
+        if let Err(e) = run("networksetup", args) {
+            errors.push(format!("networksetup {}: {e:#}", args[0]));
+        }
+    };
+
+    if let Some(d) = backup.dns.iter().find(|d| d.interface == n) {
+        let mut args = vec!["-setdnsservers", n];
+        match &d.servers {
+            Some(list) if !list.is_empty() => args.extend(list.iter().map(String::as_str)),
+            _ => args.push("Empty"),
+        }
+        exec(&args);
+    }
+
+    let extra = |suffix: &str| backup.proxy.extra.get(&p::key(n, suffix));
+    for (suffix, get, set, state) in [
+        (p::WEB, "-getwebproxy", "-setwebproxy", "-setwebproxystate"),
+        (p::SECURE_WEB, "-getsecurewebproxy", "-setsecurewebproxy", "-setsecurewebproxystate"),
+        (p::SOCKS, "-getsocksfirewallproxy", "-setsocksfirewallproxy", "-setsocksfirewallproxystate"),
+    ] {
+        let Some(want) = extra(suffix).and_then(|s| ProxyEntry::decode(s)) else {
+            continue;
+        };
+        if want.has_server() {
+            // Only rewrite server/port if they changed, so a saved proxy
+            // password (authenticated proxy) is left alone.
+            let current = p::parse_proxy(&run_lenient("networksetup", &[get, n]));
+            let same = current.is_some_and(|c| c.server == want.server && c.port == want.port);
+            if !same {
+                exec(&[set, n, &want.server, &want.port]);
+            }
+        }
+        exec(&[state, n, if want.enabled { "on" } else { "off" }]);
+    }
+
+    if let Some(b) = extra(p::BYPASS) {
+        let mut args = vec!["-setproxybypassdomains", n];
+        let domains: Vec<&str> = b.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+        if domains.is_empty() {
+            args.push("Empty");
+        } else {
+            args.extend(domains);
+        }
+        exec(&args);
+    }
+
+    if let Some(a) = extra(p::AUTO_PROXY).and_then(|s| AutoProxy::decode(s)) {
+        if !a.url.is_empty() {
+            exec(&["-setautoproxyurl", n, &a.url]);
+        }
+        exec(&["-setautoproxystate", n, if a.enabled { "on" } else { "off" }]);
+    }
+
+    if let Some(d) = extra(p::AUTO_DISCOVERY) {
+        exec(&["-setproxyautodiscovery", n, if d == "on" { "on" } else { "off" }]);
+    }
+
+    errors
+}

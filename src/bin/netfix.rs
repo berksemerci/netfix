@@ -56,6 +56,10 @@ enum Cmd {
     Status,
     /// Scan nearby Wi-Fi networks and recommend the clearest channel
     Wifi,
+    /// Show the backup of your original DNS/proxy settings
+    Backup,
+    /// Restore the DNS/proxy settings you had before NetFix changed them
+    Restore,
     /// Show the version, license and project links
     About,
     /// Show NetFix's license and third-party notices
@@ -76,7 +80,8 @@ impl Cmd {
             Cmd::ProxySet { host, port, bypass } => Action::SetProxy(ProxyConfig { host, port, bypass }),
             Cmd::ProxyClear => Action::ClearProxy,
             Cmd::Status => Action::Status,
-            Cmd::Wifi | Cmd::About | Cmd::Licenses => return None,
+            Cmd::Restore => Action::RestoreBackup,
+            Cmd::Wifi | Cmd::Backup | Cmd::About | Cmd::Licenses => return None,
         })
     }
 }
@@ -97,6 +102,24 @@ fn wifi_command() {
             println!("{}", netfix::ts("No Wi-Fi adapter found on this device.", "Bu cihazda Wi-Fi bağdaştırıcısı bulunamadı."));
         }
         Err(e) => fail(format!("{e:#}")),
+    }
+}
+
+fn backup_command() {
+    match netfix::backup::load() {
+        Some(b) => println!(
+            "{}\n{}\n\n{}",
+            netfix::t!("Original settings saved on {}:", "{} tarihinde kaydedilen orijinal ayarlar:", b.created),
+            b.summary(),
+            netfix::ts("Restore them with: netfix restore", "Geri yüklemek için: netfix restore")
+        ),
+        None => println!(
+            "{}",
+            netfix::ts(
+                "No backup yet. NetFix saves your current DNS and proxy settings before its first change.",
+                "Henüz yedek yok. NetFix, ilk değişiklikten önce mevcut DNS ve proxy ayarlarınızı kaydeder."
+            )
+        ),
     }
 }
 
@@ -172,6 +195,9 @@ fn main() {
         std::process::exit(2);
     }
 
+    if matches!(cli.command, Cmd::Backup) {
+        return backup_command();
+    }
     let Some(action) = cli.command.into_action() else {
         wifi_command();
         return;

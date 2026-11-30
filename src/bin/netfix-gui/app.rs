@@ -86,6 +86,8 @@ pub struct NetFixApp {
     /// About page: component search text and the expanded component rows.
     about_query: String,
     about_open: HashSet<usize>,
+    /// Saved backup of the user's original DNS/proxy settings.
+    backup: Option<netfix::backup::NetworkBackup>,
 }
 
 const TOAST_SECS: u64 = 6;
@@ -208,6 +210,7 @@ impl NetFixApp {
             wifi_time: None,
             about_query: String::new(),
             about_open: HashSet::new(),
+            backup: netfix::backup::load(),
         };
         app.refresh_status(&cc.egui_ctx);
         app
@@ -279,6 +282,7 @@ impl NetFixApp {
             match msg {
                 Msg::Done { title, result } => {
                     self.busy = None;
+                    self.backup = netfix::backup::load();
                     let ok = result.is_ok();
                     let detail = clean(&result.unwrap_or_else(|e| e));
                     let text = if ok {
@@ -793,6 +797,73 @@ impl NetFixApp {
                 "ℹ Değişiklikten sonra DNS önbelleği otomatik temizlenir.",
             )).size(12.5).color(p.weak));
         });
+        ui.add_space(8.0);
+        self.backup_card(ui);
+    }
+
+    /// "Original settings" card: restore or forget the backup NetFix took
+    /// before its first DNS/proxy change.
+    fn backup_card(&mut self, ui: &mut Ui) {
+        let p = self.pal();
+        let idle = self.busy.is_none();
+        let mut restore = false;
+        let mut forget = false;
+        theme::card(ui, &p, |ui| {
+            theme::card_title(ui, "🛟", ts("Original settings", "Orijinal ayarlar"));
+            match &self.backup {
+                Some(b) => {
+                    ui.label(
+                        RichText::new(t!(
+                            "NetFix saved your settings on {} before changing them:",
+                            "NetFix, ayarlarınızı değiştirmeden önce {} tarihinde kaydetti:",
+                            b.created
+                        ))
+                        .color(p.weak),
+                    );
+                    ui.label(RichText::new(b.summary()).monospace().size(12.5));
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        if ui
+                            .add_enabled(idle, theme::primary_button(&p, ts("  Restore original settings  ", "  Orijinal ayarları geri yükle  ")))
+                            .clicked()
+                        {
+                            restore = true;
+                        }
+                        if ui
+                            .add_enabled(idle, theme::secondary_button(&p, ts("Forget backup", "Yedeği unut")))
+                            .on_hover_text(ts(
+                                "Delete the backup and keep the current settings.",
+                                "Yedeği sil ve mevcut ayarları koru.",
+                            ))
+                            .clicked()
+                        {
+                            forget = true;
+                        }
+                    });
+                }
+                None => {
+                    ui.label(
+                        RichText::new(ts(
+                            "Before its first DNS or proxy change, NetFix saves your current settings here so you can always go back to them.",
+                            "NetFix, ilk DNS veya proxy değişikliğinden önce mevcut ayarlarınızı burada saklar; böylece her zaman onlara geri dönebilirsiniz.",
+                        ))
+                        .color(p.weak),
+                    );
+                }
+            }
+        });
+        if restore {
+            self.start(Action::RestoreBackup, ui.ctx());
+        }
+        if forget {
+            netfix::backup::discard();
+            self.backup = None;
+            self.toast = Some(Toast {
+                ok: true,
+                text: ts("Backup deleted.", "Yedek silindi.").into(),
+                since: Instant::now(),
+            });
+        }
     }
 
     fn validate_proxy(&self) -> Result<ProxyConfig, String> {
@@ -888,6 +959,8 @@ impl NetFixApp {
                 }
             });
         });
+        ui.add_space(4.0);
+        self.backup_card(ui);
         ui.add_space(4.0);
 
         let note = if cfg!(windows) {

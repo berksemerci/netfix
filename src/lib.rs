@@ -5,6 +5,9 @@
 pub mod i18n;
 
 pub mod actions;
+pub mod backup;
+pub mod backup_parse_linux;
+pub mod backup_parse_macos;
 pub mod cmd;
 pub mod elevate;
 pub mod platform;
