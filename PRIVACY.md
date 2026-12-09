@@ -26,13 +26,14 @@ explains what it does, and doesn't do, with your data.
 
 ## Network access
 
-Asbrun makes **no network requests in the background**. Four things you start can involve the internet:
+Asbrun makes **no network requests in the background**. Five things you start can involve the internet:
 
 | What | When | Notes |
 |---|---|---|
 | Your network settings | Only when you use them | A new DNS provider (Google Public DNS, Cloudflare DNS or OpenDNS) or proxy that you choose will handle your computer's traffic from then on, under that provider's own privacy policy. Renewing the IP address talks to your router's DHCP server. |
 | Smart repair checks | Only when you run them | To test your connection, Asbrun opens a connection to `1.1.1.1` and `8.8.8.8` (port 443, Cloudflare and Google), closes it without sending data, and looks up `example.com` through your DNS server, then connects to it the same way. The results stay in memory. |
 | Ping and traceroute | Only when you start them | Asbrun sends small ICMP echo packets (ping) to the one host you type or pick, and for traceroute the same packets with increasing hop limits, so each router on the way answers. A host name is first looked up through your DNS server. On macOS and Linux the system `ping` and `traceroute` (or `tracepath`) tools do this. Results stay in memory and in the Activity log of the current session. |
+| DNS benchmark | Only when you run it | Asbrun asks your current DNS server, Google Public DNS (`8.8.8.8`), Cloudflare DNS (`1.1.1.1`) and OpenDNS (`208.67.222.222`) for the addresses of 10 popular sites (google.com, youtube.com, wikipedia.org, microsoft.com, apple.com, amazon.com, github.com, cloudflare.com, instagram.com, netflix.com), three times each, over UDP port 53. Nothing else is sent; those providers handle the lookups under their own privacy policies. Results stay in memory and in the Activity log of the current session. |
 | Links | Only when you click them | *Buy me a coffee*, *Source code*, *Privacy policy* and *Report an issue* open in your web browser and are subject to those websites' privacy policies. |
 
 ## Data stored on your computer
@@ -88,6 +89,8 @@ Questions or concerns: open an issue at <https://github.com/berksemerci/netfix/i
   adreslerine bağlanmayı dener ve `example.com` adını çözer; veri gönderilmez.
 - Ping ve traceroute'u siz başlattığınızda, yalnızca yazdığınız ya da seçtiğiniz sunucuya küçük
   ICMP paketleri gönderilir. Sonuçlar bellekte ve o oturumun Etkinlik kaydında tutulur.
+- DNS karşılaştırmasını siz başlattığınızda, mevcut DNS sunucunuza ve Google, Cloudflare ve OpenDNS'e
+  10 yaygın sitenin adresi üçer kez sorulur (UDP 53). Başka bir şey gönderilmez.
 - Seçtiğiniz DNS sağlayıcısı veya proxy, o andan itibaren trafiğinizi kendi gizlilik politikasına
   göre işler. Bağlantılar (Bana bir kahve ısmarla, kaynak kod vb.) yalnızca tıkladığınızda
   tarayıcınızda açılır.

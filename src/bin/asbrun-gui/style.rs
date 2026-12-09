@@ -97,6 +97,20 @@ input { font-family: inherit; }
 .hops .n { width: 34px; flex: none; }
 .hops .a { width: 150px; flex: none; }
 .hops .ms { width: 70px; flex: none; text-align: right; }
+.bench .row { gap: 12px; min-height: 44px; font-size: 13px; }
+.bench .row.hd { font-size: 12px; color: var(--faint); min-height: 32px; }
+.bench .n { width: 16px; flex: none; }
+.bench .row:not(.hd) { min-height: 52px; }
+.bench .who { width: 190px; flex: none; white-space: nowrap; overflow: hidden; }
+.bench .who .top { display: flex; align-items: center; gap: 8px; }
+.bench .addr { color: var(--faint); font-size: 12px; margin-top: 1px; }
+.bench .num { width: 62px; flex: none; text-align: right; }
+.bench .num.w { width: 82px; }
+.meter { height: 6px; border-radius: 3px; background: var(--soft2); overflow: hidden; }
+.meter > div { height: 100%; background: var(--bar-hi); border-radius: 3px; }
+.hbar { height: 8px; border-radius: 4px; background: var(--bar); }
+.hbar.hi { background: var(--bar-hi); }
+.tag.line { background: transparent; border: 1px solid var(--line); }
 .copyable { display: flex; align-items: center; gap: 6px; cursor: default; }
 .copyable:hover { color: var(--text); }
 .mono { font-family: 'Cascadia Mono', Consolas, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 12.5px; }

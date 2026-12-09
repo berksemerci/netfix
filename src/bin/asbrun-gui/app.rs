@@ -145,6 +145,18 @@ pub struct Toast {
     pub text: String,
 }
 
+/// DNS benchmark (Tests › DNS benchmark).
+#[derive(Clone, PartialEq, Default)]
+pub struct BenchState {
+    pub running: bool,
+    pub done: usize,
+    pub total: usize,
+    /// Ranked results of the last finished run.
+    pub results: Option<Vec<asbrun::dnsbench::Outcome>>,
+    pub error: Option<String>,
+    pub at: Option<String>,
+}
+
 /// Ping / traceroute results (Tests › Ping & traceroute). One test runs at a time.
 #[derive(Clone, PartialEq, Default)]
 pub struct ProbeState {
@@ -221,6 +233,8 @@ pub struct Ui {
     pub adapters_loading: Signal<bool>,
     pub adapters_at: Signal<Option<String>>,
     pub probe: Signal<ProbeState>,
+    pub bench: Signal<BenchState>,
+    bench_cancel: Signal<Option<std::sync::Arc<std::sync::atomic::AtomicBool>>>,
     probe_cancel: Signal<Option<std::sync::Arc<std::sync::atomic::AtomicBool>>>,
     toast_seq: Signal<u64>,
 }
@@ -509,6 +523,97 @@ impl Ui {
         });
     }
 
+    /// Runs the DNS benchmark against the current DNS server and the
+    /// providers Asbrun can switch to. Only DNS lookups of popular names are sent.
+    pub fn start_bench(mut self) {
+        use std::sync::atomic::AtomicBool;
+        use std::sync::{Arc, Mutex};
+        if self.bench.peek().running {
+            return;
+        }
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.bench_cancel.set(Some(cancel.clone()));
+        self.bench.with_mut(|b| {
+            b.running = true;
+            b.done = 0;
+            b.total = 0;
+            b.error = None;
+        });
+        // (done, total, finished result)
+        type Shared = (usize, usize, Option<Result<Vec<asbrun::dnsbench::Outcome>, String>>);
+        let shared: Arc<Mutex<Shared>> = Arc::new(Mutex::new((0, 0, None)));
+        let theirs = shared.clone();
+        let demo = screenshot_mode();
+        std::thread::spawn(move || {
+            let lock = || theirs.lock().unwrap_or_else(|e| e.into_inner());
+            let res = if demo {
+                let total = 120;
+                for i in 1..=total {
+                    *lock() = (i, total, None);
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                Ok(asbrun::dnsbench::demo())
+            } else {
+                let servers = asbrun::dnsbench::servers(&asbrun::dnsbench::current_dns());
+                asbrun::dnsbench::run(&servers, &cancel, &mut |d, t| {
+                    let mut g = lock();
+                    g.0 = d;
+                    g.1 = t;
+                })
+                .map(|mut v| {
+                    asbrun::dnsbench::rank(&mut v);
+                    v
+                })
+                .map_err(|e| format!("{e:#}"))
+            };
+            lock().2 = Some(res);
+        });
+        spawn(async move {
+            loop {
+                worker::sleep(Duration::from_millis(150)).await;
+                let (done, total, finished) = shared.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                let stopped = self.bench_cancel.peek().as_ref().is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed));
+                match finished {
+                    None => self.bench.with_mut(|b| {
+                        b.done = done;
+                        b.total = total;
+                    }),
+                    Some(res) => {
+                        self.bench_cancel.set(None);
+                        let title = ts("DNS benchmark", "DNS karşılaştırma").to_string();
+                        match res {
+                            Ok(_) if stopped => self.bench.with_mut(|b| b.running = false),
+                            Ok(v) => {
+                                self.push_log(title, true, asbrun::dnsbench::report(&v));
+                                self.bench.with_mut(|b| {
+                                    b.running = false;
+                                    b.results = Some(v);
+                                    b.at = Some(now());
+                                });
+                            }
+                            Err(e) => {
+                                let e = clean(&e);
+                                self.push_log(title, false, e.clone());
+                                self.bench.with_mut(|b| {
+                                    b.running = false;
+                                    b.error = Some(e);
+                                });
+                            }
+                        }
+                        break;
+                    }
+                }
+            }
+        });
+    }
+
+    /// Stops the DNS benchmark; the previous results stay.
+    pub fn stop_bench(self) {
+        if let Some(c) = self.bench_cancel.peek().as_ref() {
+            c.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+
     /// Stops the running ping or traceroute (results so far are kept).
     pub fn stop_probe(self) {
         if let Some(c) = self.probe_cancel.peek().as_ref() {
@@ -677,6 +782,8 @@ pub fn root() -> Element {
             adapters_loading: Signal::new(false),
             adapters_at: Signal::new(None),
             probe: Signal::new(ProbeState::default()),
+            bench: Signal::new(BenchState::default()),
+            bench_cancel: Signal::new(None),
             probe_cancel: Signal::new(None),
             toast_seq: Signal::new(0),
         }

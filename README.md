@@ -42,6 +42,7 @@ manage the system proxy and find the clearest Wi-Fi channel for your router.
 | 🛟 **Backup & restore** | Before its first change, Asbrun saves your original DNS and proxy settings. One click under **Configure › Profiles** restores them, even custom company DNS. |
 | 🔌 **System proxy** | Set or remove a system-wide HTTP/HTTPS proxy with a bypass list. Input is validated before anything changes. |
 | 📶 **Wi-Fi channel advisor** | Scans nearby networks, scores every channel by interference and tells you which channel to set on your router. |
+| 🏁 **DNS benchmark** | Times your current DNS server against Google, Cloudflare and OpenDNS from where you are, and offers to switch only when the gain is clear. |
 | 🏓 **Ping & traceroute** | Delay, jitter and lost packets to any host, and every router on the way there, explained in plain words. |
 | 🧩 **Adapters** | Every network adapter with its status, speed, MAC address, MTU, IPv4/IPv6 addresses, gateway, DHCP lease and DNS servers. |
 | 📡 **Overview** | DNS, proxy and adapters at a glance, with the quick actions one click away. |
@@ -161,6 +162,7 @@ $ sudo asbrun wifi
 | `asbrun status` | Show the network status |
 | `asbrun wifi` | Scan Wi-Fi and recommend the clearest channel |
 | `asbrun ping <host> [-n 20]` | Ping a host: delay, jitter, lost packets (no admin rights needed) |
+| `asbrun dns-bench` | Compare your DNS server with Google, Cloudflare and OpenDNS (no admin rights needed) |
 | `asbrun trace <host>` | Show the path (hops) to a host (no admin rights needed) |
 | `asbrun adapters [--all]` | List network adapters: addresses, MAC, MTU, gateway, DNS (read-only, no admin rights needed) |
 | `asbrun backup` | Show the saved backup of your original DNS/proxy settings |
@@ -172,7 +174,7 @@ Add `--lang tr` to any command for Turkish output.
 
 ## Privacy & open source
 
-- **No data leaves your computer.** Asbrun has no telemetry, analytics or update check, and makes no network requests in the background. Only the Smart repair checks, when you run them, connect to `1.1.1.1`, `8.8.8.8` and `example.com` to test your connection, and ping/traceroute send packets only to the host you choose. Wi-Fi scan results stay in memory. See the [Privacy Policy](PRIVACY.md).
+- **No data leaves your computer.** Asbrun has no telemetry, analytics or update check, and makes no network requests in the background. Only the Smart repair checks, when you run them, connect to `1.1.1.1`, `8.8.8.8` and `example.com` to test your connection, ping/traceroute send packets only to the host you choose, and the DNS benchmark looks up 10 popular sites at the DNS servers it compares. Wi-Fi scan results stay in memory. See the [Privacy Policy](PRIVACY.md).
 - **Free and open source** under the [MIT License](LICENSE).
 - **Third-party licenses:** every package ships the licenses of all bundled third-party software ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)). You can read them in three places:
   - in the app under **About › Open source licenses**;

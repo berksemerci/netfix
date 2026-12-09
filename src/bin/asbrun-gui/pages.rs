@@ -24,6 +24,7 @@ pub fn page(p: Page) -> Element {
         Page::Wifi => rsx! { Wifi {} },
         Page::Adapters => rsx! { Adapters {} },
         Page::Ping => rsx! { PingPage {} },
+        Page::Bench => rsx! { Bench {} },
         Page::Dns => rsx! { Dns {} },
         Page::Proxy => rsx! { Proxy {} },
         Page::Profiles => rsx! { Profiles {} },
@@ -857,6 +858,176 @@ fn TraceResult(r: ProbeRun, running: bool) -> Element {
                     "Birçok yönlendirici traceroute'a yanıt vermez ama trafiği iletmeye devam eder; tek başına * bir arıza değildir.",
                 )}
             }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ DNS benchmark
+
+#[component]
+fn Bench() -> Element {
+    let ui = use_ui();
+    let p = ui.pal();
+    use_hook(move || {
+        if crate::app::screenshot_mode() && ui.bench.peek().results.is_none() {
+            ui.start_bench();
+        }
+    });
+    let b = ui.bench.read().clone();
+    let has = b.results.is_some();
+    rsx! {
+        Head {
+            title: ts("DNS benchmark", "DNS karşılaştırma").to_string(),
+            sub: ts("Find the fastest DNS server from where you are.", "Bulunduğunuz yerden en hızlı DNS sunucusunu bulun.").to_string(),
+            if let Some(at) = b.at.clone() {
+                if !b.running {
+                    span { class: "note", style: "margin-bottom:9px", {t!("Tested {at}", "Test edildi {at}")} }
+                }
+            }
+            if b.running {
+                button { class: "btn", onclick: move |_| ui.stop_bench(), {ts("Stop", "Durdur")} }
+            } else if has {
+                button { class: "btn", onclick: move |_| ui.start_bench(),
+                    Icon { name: "refresh", color: p.text.to_string(), size: 15, weight: 2.0 }
+                    {ts("Run again", "Yeniden çalıştır")}
+                }
+            }
+        }
+        div { class: "content",
+            if b.running {
+                div { class: "group", style: "padding:14px 16px",
+                    div { style: "display:flex;justify-content:space-between",
+                        span { class: "lbl", {ts("Testing DNS servers…", "DNS sunucuları test ediliyor…")} }
+                        span { class: "val", {if b.total > 0 { format!("{} / {}", b.done, b.total) } else { String::new() }} }
+                    }
+                    div { class: "meter", style: "margin-top:10px",
+                        div { style: {format!("width:{}%", (b.done * 100).checked_div(b.total).unwrap_or(0))} }
+                    }
+                }
+            }
+            if let Some(e) = b.error.clone() {
+                div { class: "band soft", div { class: "grow", div { class: "t", {ts("The benchmark couldn't run", "Karşılaştırma çalıştırılamadı")} } div { class: "d", "{e}" } } }
+            }
+            match b.results.clone() {
+                Some(r) => rsx! { BenchResults { r } },
+                None if !b.running => rsx! {
+                    div { class: "empty",
+                        div { class: "t", {ts("Which DNS server answers fastest for you?", "Sizin için hangi DNS sunucusu en hızlı yanıt veriyor?")} }
+                        div { style: "max-width:520px",
+                            {ts(
+                                "Asbrun asks your current DNS server, Google, Cloudflare and OpenDNS for the same 10 popular sites and compares the times. It takes about 10 seconds.",
+                                "Asbrun mevcut DNS sunucunuza, Google'a, Cloudflare'e ve OpenDNS'e aynı 10 yaygın siteyi sorar ve süreleri karşılaştırır. Yaklaşık 10 saniye sürer.",
+                            )}
+                        }
+                        button { class: "btn pri lg", style: "margin-top:8px", onclick: move |_| ui.start_bench(), {ts("Run benchmark", "Karşılaştırmayı başlat")} }
+                    }
+                },
+                None => rsx! {},
+            }
+        }
+    }
+}
+
+#[component]
+fn BenchResults(r: Vec<asbrun::dnsbench::Outcome>) -> Element {
+    use asbrun::dnsbench::{advice, advice_text, Advice};
+    use asbrun::probe::fmt_ms;
+    let ui = use_ui();
+    let busy = ui.is_busy();
+    let mut confirm = use_signal(|| false);
+    let adv = advice(&r);
+    let max = r.iter().filter_map(|o| o.typical()).fold(1.0f64, f64::max);
+    let (headline, detail) = match &adv {
+        Advice::Switch { provider, faster_ms } => (
+            t!("{} is the fastest for you", "{} sizin için en hızlısı", provider.name()),
+            match faster_ms {
+                Some(ms) => t!(
+                    "About {:.0} ms quicker per lookup than your current DNS, so websites start loading a little sooner.",
+                    "Mevcut DNS'inizden sorgu başına yaklaşık {:.0} ms daha hızlı; web siteleri biraz daha çabuk açılmaya başlar.",
+                    ms
+                ),
+                None => ts("Your current DNS couldn't be measured.", "Mevcut DNS'iniz ölçülemedi.").to_string(),
+            },
+        ),
+        Advice::Keep => (ts("Your current DNS is a good choice", "Mevcut DNS'iniz iyi bir seçim").to_string(), advice_text(&adv)),
+        Advice::NoAnswers => (ts("No DNS server answered", "Hiçbir DNS sunucusu yanıt vermedi").to_string(), advice_text(&adv)),
+    };
+    let switch_to = match adv {
+        Advice::Switch { provider, .. } => Some(provider),
+        _ => None,
+    };
+    rsx! {
+        div { class: "band soft",
+            div { class: "grow",
+                if confirm() {
+                    if let Some(pr) = switch_to {
+                        div { class: "t", {t!("Switch to {}?", "{} kullanılsın mı?", pr.name())} }
+                        div { class: "d",
+                            {t!(
+                                "DNS on all active adapters becomes {}. Your current settings are saved first, so you can go back under Configure › Profiles.",
+                                "Tüm etkin bağdaştırıcılarda DNS {} olur. Mevcut ayarlarınız önce kaydedilir; Yapılandırma › Profiller'den geri dönebilirsiniz.",
+                                pr.servers().join(", ")
+                            )}
+                        }
+                    }
+                } else {
+                    div { class: "t", "{headline}" }
+                    div { class: "d", "{detail}" }
+                }
+            }
+            if let Some(pr) = switch_to {
+                if confirm() {
+                    button { class: "btn ghost", onclick: move |_| confirm.set(false), {ts("Cancel", "Vazgeç")} }
+                    button { class: btn("btn pri", busy), onclick: move |_| { confirm.set(false); ui.run(asbrun::Action::SetDns(pr)); },
+                        {t!("Switch to {}", "{} kullan", asbrun::dnsbench::short_name(pr))}
+                    }
+                } else {
+                    button { class: btn("btn pri", busy), onclick: move |_| confirm.set(true),
+                        {t!("Switch to {}", "{} kullan", asbrun::dnsbench::short_name(pr))}
+                    }
+                }
+            }
+        }
+        div { class: "cap", {ts("Results · lower is better", "Sonuçlar · düşük daha iyi")} }
+        div { class: "group bench",
+            div { class: "row hd",
+                span { class: "n", "#" }
+                span { class: "who", {ts("Server", "Sunucu")} }
+                span { class: "grow" }
+                span { class: "num", {ts("Typical", "Tipik")} }
+                span { class: "num w", {ts("First lookup", "İlk sorgu")} }
+                span { class: "num", {ts("Answered", "Yanıt")} }
+            }
+            for (i, o) in r.iter().enumerate() {
+                div { key: "{o.server.addr}", class: "row",
+                    span { class: "n", "{i + 1}" }
+                    div { class: "who",
+                        div { class: "top",
+                            span { class: "lbl", "{o.server.name}" }
+                            if i == 0 && o.typical().is_some() {
+                                span { class: "tag", {ts("Fastest", "En hızlı")} }
+                            }
+                            if o.server.current {
+                                span { class: "tag line", {ts("Current", "Mevcut")} }
+                            }
+                        }
+                        div { class: "mono addr", "{o.server.addr}" }
+                    }
+                    div { class: "grow",
+                        div { class: if i == 0 { "hbar hi" } else { "hbar" },
+                            style: {format!("width:{}%", o.typical().map(|t| (t / max * 100.0).clamp(3.0, 100.0)).unwrap_or(0.0))} }
+                    }
+                    span { class: "num", {o.typical().map(fmt_ms).unwrap_or_else(|| "—".into())} }
+                    span { class: "num w val", {o.first().map(fmt_ms).unwrap_or_else(|| "—".into())} }
+                    span { class: "num val", {format!("{:.0}%", o.answered_pct())} }
+                }
+            }
+        }
+        p { class: "note",
+            {ts(
+                "Each server is asked for 10 popular sites three times. \"Typical\" is the middle time; \"first lookup\" is the first round, before the server could cache the names. Only these names are sent, and only when you run the test.",
+                "Her sunucuya 10 yaygın site üçer kez sorulur. \"Tipik\" ortanca süredir; \"ilk sorgu\", sunucu adları önbelleğe almadan önceki ilk turdur. Yalnızca bu adlar ve yalnızca testi başlattığınızda gönderilir.",
+            )}
         }
     }
 }

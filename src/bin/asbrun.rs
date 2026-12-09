@@ -64,6 +64,8 @@ enum Cmd {
         #[arg(short = 'n', long, default_value_t = 10, value_parser = clap::value_parser!(u16).range(1..=500))]
         count: u16,
     },
+    /// Compare the speed of your DNS server with Google, Cloudflare and OpenDNS
+    DnsBench,
     /// Show the path (hops) traffic takes to a host
     Trace {
         /// Host name or IPv4 address
@@ -100,7 +102,7 @@ impl Cmd {
             Cmd::ProxyClear => Action::ClearProxy,
             Cmd::Status => Action::Status,
             Cmd::Restore => Action::RestoreBackup,
-            Cmd::Wifi | Cmd::Adapters { .. } | Cmd::Ping { .. } | Cmd::Trace { .. } | Cmd::Backup | Cmd::About | Cmd::Licenses => return None,
+            Cmd::Wifi | Cmd::Adapters { .. } | Cmd::Ping { .. } | Cmd::Trace { .. } | Cmd::DnsBench | Cmd::Backup | Cmd::About | Cmd::Licenses => return None,
         })
     }
 }
@@ -145,6 +147,25 @@ fn ping_command(target: &str, count: usize) {
     for line in report.lines().skip(1 + replies.len()) {
         println!("{line}");
     }
+}
+
+fn dns_bench_command() {
+    use asbrun::dnsbench;
+    let servers = dnsbench::servers(&dnsbench::current_dns());
+    println!(
+        "→ {}",
+        asbrun::t!(
+            "Asking {} DNS servers for {} popular names, {} times each...",
+            "{} DNS sunucusuna {} yaygın ad {} kez soruluyor...",
+            servers.len(),
+            dnsbench::NAMES.len(),
+            dnsbench::ROUNDS
+        )
+    );
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let mut out = dnsbench::run(&servers, &cancel, &mut |_, _| {}).unwrap_or_else(|e| fail(format!("{e:#}")));
+    dnsbench::rank(&mut out);
+    println!("{}", dnsbench::report(&out));
 }
 
 fn trace_command(target: &str) {
@@ -271,6 +292,7 @@ fn main() {
         Cmd::Adapters { all } => return adapters_command(all),
         Cmd::Ping { target, count } => return ping_command(&target, count as usize),
         Cmd::Trace { target } => return trace_command(&target),
+        Cmd::DnsBench => return dns_bench_command(),
         _ => {}
     }
 
