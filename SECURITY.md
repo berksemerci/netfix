@@ -1,7 +1,7 @@
 # Security Policy
 
-NetFix runs with administrator/root rights and changes system network settings, so we take
-security reports seriously. Thank you for helping keep NetFix and its users safe.
+Asbrun runs with administrator/root rights and changes system network settings, so we take
+security reports seriously. Thank you for helping keep Asbrun and its users safe.
 
 ## Supported versions
 
@@ -22,7 +22,7 @@ Report privately through GitHub instead:
 
 Please include:
 
-- **Version and platform:** the NetFix version and your OS (Windows / macOS / Linux, with version).
+- **Version and platform:** the Asbrun version and your OS (Windows / macOS / Linux, with version).
 - **What happens:** a description of the issue and its impact, for example privilege escalation,
   command injection, or settings changed without user action.
 - **How to reproduce:** steps or a proof of concept. Minimal is best.
@@ -42,11 +42,11 @@ Please give us a reasonable time to release a fix before any public disclosure.
 
 In scope:
 
-- **The apps:** the `netfix-gui` desktop app and the `netfix` command-line tool.
+- **The apps:** the `asbrun-gui` desktop app and the `asbrun` command-line tool.
 - **Elevation and links:**
-  - how NetFix elevates itself (UAC, the macOS administrator prompt, `pkexec`);
-  - how NetFix runs system tools;
-  - how NetFix opens links as the desktop user.
+  - how Asbrun elevates itself (UAC, the macOS administrator prompt, `pkexec`);
+  - how Asbrun runs system tools;
+  - how Asbrun opens links as the desktop user.
 - **Settings it writes:** handling of network settings and the settings backup it writes
   (`network-backup.json`).
 - **Release packages:** the packages published on GitHub Releases, and their checksums
@@ -61,31 +61,31 @@ Out of scope:
 
 ## Verifying downloads
 
-Every release has a `netfix-<version>-SHA256SUMS.txt` file. Check a download against it.
+Every release has a `asbrun-<version>-SHA256SUMS.txt` file (`netfix-…` before 0.8.0). Check a download against it.
 
 **Linux / macOS:**
 
 ```sh
-sha256sum -c netfix-<version>-SHA256SUMS.txt --ignore-missing
+sha256sum -c asbrun-<version>-SHA256SUMS.txt --ignore-missing
 ```
 
 **Windows (PowerShell):**
 
 ```powershell
-Get-FileHash .\netfix-<version>-windows-x86_64.zip -Algorithm SHA256
+Get-FileHash .\asbrun-<version>-windows-x86_64.zip -Algorithm SHA256
 ```
 
-Compare the hash with the matching line in the SHA256SUMS file. Only download NetFix from
+Compare the hash with the matching line in the SHA256SUMS file. Only download Asbrun from
 <https://github.com/berksemerci/netfix/releases>.
 
 ## Security design notes
 
-- **No server contact:** NetFix makes no network requests of its own: no telemetry and no update
+- **No server contact:** Asbrun makes no network requests of its own: no telemetry and no update
   checks. See [PRIVACY.md](PRIVACY.md).
 - **Clean dependencies:** the build fails on dependencies with unknown or copyleft licenses
   ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)), and `Cargo.lock` is enforced with `--locked`
   in CI.
-- **Links open safely:** NetFix only opens `https://` URLs, and it opens them as the normal
+- **Links open safely:** Asbrun only opens `https://` URLs, and it opens them as the normal
   desktop user, never in an elevated browser.
-- **Original settings are kept:** before its first DNS or proxy change, NetFix backs up your
+- **Original settings are kept:** before its first DNS or proxy change, Asbrun backs up your
   original settings so they can be restored.

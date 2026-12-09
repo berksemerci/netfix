@@ -1,11 +1,11 @@
 # Privacy Policy
 
-_Last updated: 30 November 2026 · applies to NetFix 0.5.0 and later_
+_Last updated: 9 December 2026 · applies to Asbrun 0.8.0 and later (named NetFix before 0.8.0)_
 
-NetFix is a desktop and command-line tool that works entirely on your own computer. This policy
+Asbrun is a desktop and command-line tool that works entirely on your own computer. This policy
 explains what it does, and doesn't do, with your data.
 
-## What NetFix does on your computer
+## What Asbrun does on your computer
 
 - It runs your operating system's own network tools and APIs: `ipconfig`, `netsh`, the WLAN API,
   `networksetup`, `nmcli`, `iw` and others. With them it reads your network status and, **when you
@@ -14,40 +14,43 @@ explains what it does, and doesn't do, with your data.
 - **Wi-Fi scan:** lists the networks around you, including names, signal and channels, so it can
   recommend a channel. The results are kept in memory, shown to you, and discarded when the app
   closes.
-- **Administrator rights:** NetFix needs administrator/root rights to change network settings. It
+- **Administrator rights:** Asbrun needs administrator/root rights to change network settings. It
   uses them only for the actions listed above.
 
-## What NetFix does not do
+## What Asbrun does not do
 
 - No account or sign-up.
 - No analytics, tracking, advertising or telemetry.
 - No crash reports or usage statistics are sent anywhere.
-- No update checks or other background network requests. NetFix itself never contacts a server.
+- No update checks or other background network requests. Asbrun never contacts a server on its own.
 
 ## Network access
 
-NetFix makes **no network requests of its own**. Two things can still involve the internet:
+Asbrun makes **no network requests in the background**. Three things you start can involve the internet:
 
 | What | When | Notes |
 |---|---|---|
 | Your network settings | Only when you use them | A new DNS provider (Google Public DNS, Cloudflare DNS or OpenDNS) or proxy that you choose will handle your computer's traffic from then on, under that provider's own privacy policy. Renewing the IP address talks to your router's DHCP server. |
+| Smart repair checks | Only when you run them | To test your connection, Asbrun opens a connection to `1.1.1.1` and `8.8.8.8` (port 443, Cloudflare and Google), closes it without sending data, and looks up `example.com` through your DNS server, then connects to it the same way. The results stay in memory. |
 | Links | Only when you click them | *Buy me a coffee*, *Source code*, *Privacy policy* and *Report an issue* open in your web browser and are subject to those websites' privacy policies. |
 
 ## Data stored on your computer
 
-NetFix stores two preferences from its **Settings** page, your **language** (`en`/`tr`) and
+Asbrun stores two preferences from its **Settings** page, your **language** (`en`/`tr`) and
 **theme** (`system`/`light`/`dark`), as small files (`language`, `theme`) in:
 
-- **Windows:** `%APPDATA%\netfix`
-- **macOS:** `~/Library/Application Support/netfix`
-- **Linux:** `~/.config/netfix`
+- **Windows:** `%APPDATA%\asbrun`
+- **macOS:** `~/Library/Application Support/asbrun`
+- **Linux:** `~/.config/asbrun`
 
-Before its first DNS or proxy change, NetFix also saves your **original DNS and proxy settings**
+Before its first DNS or proxy change, Asbrun also saves your **original DNS and proxy settings**
 to `network-backup.json` in the same folder, so you can restore them. It contains only those
 settings (interface names, DNS server addresses, proxy server and bypass list). It is deleted
 when you restore it or choose *Forget backup*.
 
-Delete that folder to remove all of this. NetFix writes no log files. The activity log in the app is kept
+Versions before 0.8.0 used a `netfix` folder in the same place; Asbrun moves it to the new folder on first start.
+
+Delete that folder to remove all of this. Asbrun writes no log files. The activity log in the app is kept
 in memory only.
 
 The proxy feature, by design, writes the settings you choose into your system's configuration:
@@ -60,7 +63,7 @@ The proxy feature, by design, writes the settings you choose into your system's 
 
 ## Children
 
-NetFix collects no personal data from anyone, including children.
+Asbrun collects no personal data from anyone, including children.
 
 ## Changes
 
@@ -75,12 +78,13 @@ Questions or concerns: open an issue at <https://github.com/berksemerci/netfix/i
 
 ## Gizlilik Politikası (Türkçe özet)
 
-- NetFix tamamen bilgisayarınızda çalışır. Ağ ayarlarınızı yalnızca siz bir düğmeye bastığınızda
+- Asbrun tamamen bilgisayarınızda çalışır. Ağ ayarlarınızı yalnızca siz bir düğmeye bastığınızda
   ya da komut çalıştırdığınızda değiştirir: DNS temizleme, IP yenileme, DNS sunucusu veya proxy.
 - Wi-Fi taraması çevredeki ağların adlarını, sinyal ve kanal bilgilerini yalnızca kanal önerisi
   için okur. Sonuçlar bellekte tutulur ve uygulama kapanınca silinir.
-- Hesap, analiz, reklam, takip, telemetri ve güncelleme denetimi yoktur. NetFix hiçbir sunucuya
-  kendiliğinden bağlanmaz.
+- Hesap, analiz, reklam, takip, telemetri ve güncelleme denetimi yoktur. Asbrun hiçbir sunucuya
+  kendiliğinden bağlanmaz. Akıllı onarım kontrollerini siz başlattığınızda `1.1.1.1` ve `8.8.8.8`
+  adreslerine bağlanmayı dener ve `example.com` adını çözer; veri gönderilmez.
 - Seçtiğiniz DNS sağlayıcısı veya proxy, o andan itibaren trafiğinizi kendi gizlilik politikasına
   göre işler. Bağlantılar (Bana bir kahve ısmarla, kaynak kod vb.) yalnızca tıkladığınızda
   tarayıcınızda açılır.

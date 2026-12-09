@@ -1,7 +1,7 @@
 """SPDX 2.3 JSON SBOM for one platform, built from third_party/notices.json.
 
 Deterministic: no random UUIDs. ``documentNamespace`` is derived from the
-NetFix version and the platform; ``creationInfo.created`` comes from
+Asbrun version and the platform; ``creationInfo.created`` comes from
 SOURCE_DATE_EPOCH, else the commit time of HEAD, else 1970-01-01.
 """
 
@@ -51,11 +51,11 @@ def _expression(text: str, legacy: bool) -> str:
 def build(doc: dict, platform: str, components: List[dict], app_version: str,
           app_license_text: str, repository: str,
           checksums: Dict[Tuple[str, str], str], created: str) -> dict:
-    root_id = "SPDXRef-Package-netfix"
+    root_id = "SPDXRef-Package-asbrun"
     app_copyright, _ = texts.copyright_lines(app_license_text)
     packages = [{
         "SPDXID": root_id,
-        "name": "netfix",
+        "name": "asbrun",
         "versionInfo": app_version,
         "downloadLocation": f"git+{repository}.git",
         "homepage": repository,
@@ -113,11 +113,11 @@ def build(doc: dict, platform: str, components: List[dict], app_version: str,
         "spdxVersion": "SPDX-2.3",
         "dataLicense": "CC0-1.0",
         "SPDXID": "SPDXRef-DOCUMENT",
-        "name": f"netfix-{app_version}-{platform}",
-        "documentNamespace": f"{repository}/spdx/netfix-{app_version}-{platform}",
+        "name": f"asbrun-{app_version}-{platform}",
+        "documentNamespace": f"{repository}/spdx/asbrun-{app_version}-{platform}",
         "creationInfo": {
             "created": created,
-            "creators": ["Tool: netfix-scripts/third_party.py"],
+            "creators": ["Tool: asbrun-scripts/third_party.py"],
             "licenseListVersion": ".".join(str(doc.get("spdx_license_list", "")).split(".")[:2])
                                   or "3.29",
         },

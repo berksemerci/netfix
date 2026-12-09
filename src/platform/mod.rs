@@ -32,4 +32,4 @@ mod linux;
 pub use linux::*;
 
 #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
-compile_error!("netfix yalnızca Windows, macOS ve Linux destekler.");
+compile_error!("asbrun yalnızca Windows, macOS ve Linux destekler.");

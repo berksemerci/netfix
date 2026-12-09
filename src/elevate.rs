@@ -1,4 +1,4 @@
-//! Administrator / root elevation. netfix requires elevated rights for every
+//! Administrator / root elevation. asbrun requires elevated rights for every
 //! operation; the GUI relaunches itself elevated when started without them.
 
 use anyhow::Result;
@@ -43,8 +43,8 @@ pub fn how_to_elevate() -> &'static str {
         )
     } else {
         crate::ts(
-            "Run the command with sudo, e.g. `sudo netfix flush`.",
-            "Komutu sudo ile çalıştırın, ör. `sudo netfix flush`.",
+            "Run the command with sudo, e.g. `sudo asbrun flush`.",
+            "Komutu sudo ile çalıştırın, ör. `sudo asbrun flush`.",
         )
     }
 }
@@ -127,7 +127,7 @@ mod imp {
 
     pub fn relaunch() -> Result<()> {
         if !crate::cmd::exists("pkexec") {
-            bail!("{}", t!("pkexec not found. Start the app with `sudo -E netfix-gui`.", "pkexec bulunamadı. Uygulamayı `sudo -E netfix-gui` ile başlatın."));
+            bail!("{}", t!("pkexec not found. Start the app with `sudo -E asbrun-gui`.", "pkexec bulunamadı. Uygulamayı `sudo -E asbrun-gui` ile başlatın."));
         }
         let exe = std::env::current_exe()?;
         let mut cmd = Command::new("pkexec");

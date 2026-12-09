@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Check that NetFix release binaries only link operating-system libraries.
+"""Check that Asbrun release binaries only link operating-system libraries.
 
     python scripts/check_linkage.py <windows|linux|macos> <binary>...
 
 Lists the dynamic dependencies of each binary (printed to the build log) and
 fails if one is not on the platform's allow-list below. A new entry means a
-library NetFix would have to ship or document (and possibly license) itself, so
+library Asbrun would have to ship or document (and possibly license) itself, so
 it needs a review before it is added here.
 
 Tools: Windows `dumpbin /dependents` (MSVC developer shell) or `objdump -p`
@@ -42,7 +42,7 @@ ALLOWED = {
         # The Windows system C runtime (GNU builds only).
         "msvcrt.dll",
         # Visual C++ runtime (MSVC builds). Microsoft redistributable; ships
-        # with Windows and the VC++ redistributable, not with NetFix.
+        # with Windows and the VC++ redistributable, not with Asbrun.
         "vcruntime140.dll", "vcruntime140_1.dll",
     ],
     "linux": [
@@ -190,7 +190,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         for f in failures:
             print(f"  - {f}", file=sys.stderr)
         if any("not an allowed" in f for f in failures):
-            print("A non-system library would have to be shipped and licensed with NetFix. "
+            print("A non-system library would have to be shipped and licensed with Asbrun. "
                   "Review it, then extend ALLOWED in scripts/check_linkage.py if it is an OS "
                   "library.", file=sys.stderr)
         return 1

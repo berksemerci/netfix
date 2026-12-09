@@ -1,16 +1,20 @@
 # Third-Party Notices
 
-NetFix is released under the [MIT License](LICENSE) (Copyright (c) 2026 Berk Semerci). The
+Asbrun is released under the [MIT License](LICENSE) (Copyright (c) 2026 Berk Semerci). The
 downloadable packages (Windows, macOS and Linux) also contain third-party software, each
 distributed under its own license:
 
-- the Rust crates compiled into the `netfix-gui` and `netfix` binaries;
+- the Rust crates compiled into the `asbrun-gui` and `asbrun` binaries, including the material
+  some of them embed (style sheets, a font, code derived from other projects);
 - the parts of the Rust standard library and runtime that the compiler links into every Rust
-  program;
-- the fonts and icon glyphs that egui embeds.
+  program.
 
-The current inventory lists **140 components on Windows, 163 on macOS and 174 on Linux**,
+The current inventory lists **287 components on Windows, 306 on macOS and 339 on Linux**,
 audited for Rust 1.100.1.
+
+Asbrun was called NetFix before version 0.8.0. The 0.8.0 desktop app is built on Dioxus and Blitz
+(with Mozilla's Stylo CSS engine and the Vello renderer) instead of egui, so its component list
+changed almost completely.
 
 This page and the automated checks describe what was reviewed. They are not legal advice and
 passing them is not a guarantee of legal compliance on its own. Open questions are listed under
@@ -18,20 +22,20 @@ passing them is not a guarantee of legal compliance on its own. Open questions a
 
 ## Where to find the full license texts
 
-The complete license texts ship with every copy of NetFix, so the notices stay with the binaries:
+The complete license texts ship with every copy of Asbrun, so the notices stay with the binaries:
 
 - **In the app:** sidebar › *About* › *Open source licenses*. Open a component to see its license,
   copyright lines and license texts. This works offline: the inventory is embedded in the binary.
-- **On the command line:** `netfix licenses` (no administrator rights needed).
+- **On the command line:** `asbrun licenses` (no administrator rights needed).
 - **Inside each package:** `THIRD_PARTY_NOTICES.txt`, next to `LICENSE`. On macOS both files are
-  also inside `NetFix.app/Contents/Resources/`.
+  also inside `Asbrun.app/Contents/Resources/`.
 - **On the release page:**
-  - `netfix-<version>-<platform>-THIRD_PARTY_NOTICES.txt`;
-  - an SPDX 2.3 SBOM for each platform (`netfix-<version>-<platform>.spdx.json`).
+  - `asbrun-<version>-<platform>-THIRD_PARTY_NOTICES.txt`;
+  - an SPDX 2.3 SBOM for each platform (`asbrun-<version>-<platform>.spdx.json`).
 - **In this repository:**
   - [`third_party/notices.json`](third_party/notices.json): the generated inventory.
   - [`licenses/`](licenses/): texts that the crates themselves don't contain. These are standard
-    SPDX texts, the Rust toolchain's license files, font licenses and upstream files.
+    SPDX texts, the Rust toolchain's license files and upstream files.
 
 ### How the inventory is built
 
@@ -43,20 +47,21 @@ Each component records:
 
 - its name and version;
 - its original SPDX expression;
-- the license NetFix uses it under (`used_under`);
+- the license Asbrun uses it under (`used_under`);
 - the platforms whose build contains it;
 - how it is included:
   - `static`: a crate compiled in;
   - `toolchain-static`: the Rust std and runtime;
-  - `embedded-asset`: font or icon data;
 - the verbatim copyright lines from its license, NOTICE and source files;
 - the review that accepted it, where one was needed;
 - its license texts.
 
-If a crate ships no text for the license NetFix uses, the standard
+If a crate ships no text for the license Asbrun uses, the standard
 [SPDX License List](https://spdx.org/licenses/) text is added. If a crate has no copyright line,
-the line is taken from the matching upstream tag. If upstream has none either, the review records
-that, and attribution falls back to the authors and the repository.
+the review records where attribution comes from. Crates reviewed for 0.7.0 were also checked
+against their upstream tag. Crates new in 0.8.0 were reviewed from the files of the published
+crate only, and their reviews say so: where those files contain no copyright line, attribution
+falls back to the Cargo authors and the repository.
 
 ## License policy
 
@@ -72,16 +77,18 @@ The script enforces:
 - **Allowed licenses.**
   - `MIT`, `Apache-2.0`, `BSD-3-Clause`, `BSD-2-Clause`, `ISC`, `Zlib`, `0BSD`, `BSL-1.0`,
     `Unicode-3.0`, `CC0-1.0` and `OFL-1.1`, plus `LLVM-exception` after `WITH`.
-  - No weak or strong copyleft (MPL, LGPL, GPL, AGPL, …).
+  - `MPL-2.0`, a file-level copyleft license, for Stylo and its sibling crates (see
+    [Copyleft components](#copyleft-components)).
+  - No other copyleft (LGPL, GPL, AGPL, …).
 - **Strict SPDX parsing.**
   - Expressions are parsed with real `AND` / `OR` / `WITH` precedence and parentheses.
   - Every identifier must be on the SPDX License List.
   - Invalid or unknown expressions fail.
 - **Choice between alternatives.**
-  - NetFix picks the alternative with the fewest licenses, then MIT, then Apache-2.0, then the
+  - Asbrun picks the alternative with the fewest licenses, then MIT, then Apache-2.0, then the
     order above.
   - The choice is recorded as `used_under`.
-  - A copyleft alternative is never chosen.
+  - A copyleft alternative is never chosen when a permissive one exists.
 - **Explicit exceptions.**
   - Any identifier outside the allowed list fails unless an entry in the `EXCEPTIONS` table of
     [`scripts/licensing/reviews.py`](scripts/licensing/reviews.py) covers it.
@@ -112,13 +119,8 @@ The script enforces:
 
 | Component | License expression | Used under | Why |
 |---|---|---|---|
-| `self_cell` 1.3.0 | `Apache-2.0 OR GPL-2.0-only` | `Apache-2.0` | Dual-licensed. NetFix takes Apache-2.0; the GPL option is not used and its text is not shipped. |
-| `memchr` 2.8.3 (crate and std copy), `byteorder-lite` 0.1.0 | `Unlicense OR MIT` | `MIT` | Dual-licensed; NetFix takes MIT. |
-| `epaint_default_fonts` 0.37.0, Ubuntu Light font | `… AND Ubuntu-font-1.0` | includes `Ubuntu-font-1.0` | The font is embedded unmodified. The licence allows bundling it with software; the licence and the font's copyright line are shipped. |
-| Hack font 3.003 | `MIT AND Bitstream-Vera` | same | Embedded unmodified, with its notices. The Bitstream Vera License allows distribution as part of a larger software package. |
-| IcoMoon Free icons | `CC-BY-4.0` OR an unversioned GPL | `CC-BY-4.0` | Glyphs inside `emoji-icon-font` and `egui-icons`. NetFix takes CC BY 4.0 and ships its attribution and text; the GPL option is not used. |
-| `emoji-icon-font`, `egui-icons` 1.1 | `MIT` | `MIT AND CC-BY-4.0` | Declared MIT, but they contain IcoMoon Free glyphs (see the row above). |
-| LLVM compiler-rt builtins | `Apache-2.0 WITH LLVM-exception AND (NCSA OR MIT)` | `… AND MIT` | Legacy LLVM code is dual NCSA / MIT; NetFix takes MIT. |
+| `memchr` 2.8.3 (crate and std copy), `byteorder` 1.5.1, `byteorder-lite` 0.1.0, `termcolor` 1.4.1, `winapi-util` 0.1.11 | `Unlicense OR MIT` | `MIT` | Dual-licensed; Asbrun takes MIT. |
+| LLVM compiler-rt builtins | `Apache-2.0 WITH LLVM-exception AND (NCSA OR MIT)` | `… AND MIT` | Legacy LLVM code is dual NCSA / MIT; Asbrun takes MIT. |
 
 ### Bundled third-party material
 
@@ -127,25 +129,31 @@ notice and license text are part of the crate's entry:
 
 | Crate | Material | Additional license |
 |---|---|---|
-| `accesskit` 0.25.2 | Code derived from Chromium. The published crate lacks `LICENSE.chromium`, so it is taken from the AccessKit repository at the same tag. | `BSD-3-Clause` |
+| `accesskit` 0.17.1, `accesskit_consumer` 0.26.0, `accesskit_windows` 0.24.1, `accesskit_macos` 0.18.1, `accesskit_atspi_common` 0.10.1 | Code derived from Chromium. The published crates lack `LICENSE.chromium`; the text shipped is the one taken from the AccessKit repository (tag `accesskit-v0.25.2`) for the 0.7.0 audit. It was not fetched again for these versions. | `BSD-3-Clause` |
 | `winit` 0.30.13, `cursor-icon` 1.2.0 | Key and cursor names and docs from W3C specifications. | `W3C-20150513` |
-| `harfrust` 0.12.0 | An emoji table generated from Unicode data. | `Unicode-3.0` |
+| `blitz-dom` 0.2.4 | Mozilla's HTML user-agent style sheet (`default.css`, MPL-2.0 header) and the "Mozilla Bullet" font, both compiled in unmodified. The font file itself states no license; it is also embedded inside the MPL-headed style sheet, so it is treated as part of it. | `MPL-2.0` |
+| `image` 0.25.6 | The JPEG encoder's DCT is a Rust translation of the Independent JPEG Group's libjpeg 9a. **This software is based in part on the work of the Independent JPEG Group.** | `IJG` |
+| `futures-channel` 0.3.34 | Dmitry Vyukov's MPSC queue. | `BSD-2-Clause-Views` |
 
-NetFix 0.6.0 dropped winit's native Wayland backend. It pulled in `wayland-protocols-plasma`,
-which bundles KDE protocol files under LGPL-2.1. On Linux the app now uses X11, which runs
-through XWayland on Wayland desktops.
+Linux builds use X11 only. winit's Wayland backend, and with it `wayland-protocols-plasma`
+(KDE protocol files under LGPL-2.1), stays out of the build: Asbrun's own winit dependency has
+no Wayland feature, and `blitz-shell` 0.2.3 is used from [`vendor/blitz-shell`](vendor/README.md),
+a copy of the crates.io release whose only change is that its winit dependency no longer enables
+Wayland. On Wayland desktops the app runs through XWayland.
 
 ### Native code
 
-With NetFix's enabled features, the audit found no third-party C, C++, Objective-C or assembly
-source compiled into the binaries. All 34 build scripts were read, and the findings for each are
-recorded in `NATIVE_REVIEW`. In summary:
+With Asbrun's enabled features, the audit found no third-party C, C++, Objective-C or assembly
+source compiled into the binaries. All 48 build scripts were read, and the findings for each are
+recorded in `NATIVE_REVIEW`. Most only set `cfg` flags or generate Rust code (Stylo's property
+code from its Mako templates, the atom tables, Vello's WGSL shaders). In summary:
 
 | Crate | Platform | Finding |
 |---|---|---|
 | `objc-sys` | macOS | Links the system `libobjc`. Its own `exception.m` is compiled only with the `unstable-exception` feature, which is off. |
-| `wayland-backend`, `wayland-sys` | Linux | `libwayland-client` is loaded at runtime (`dlopen`), not linked. `log_shim.c` is compiled only with the `log` feature, which is off. |
-| `x11-dl`, `glutin` | Linux, Windows | The X11 and EGL / GLX libraries and `opengl32.dll` are loaded from the system at runtime. |
+| `ash`, `khronos-egl`, `wgpu-hal` | all | The Vulkan loader, `libEGL` and the D3D12 / Metal system libraries are loaded or linked from the system at runtime. `khronos-egl`'s static-linking code is only used on Emscripten. |
+| `x11-dl`, `yeslogic-fontconfig-sys` | Linux | The X11 libraries and `libfontconfig` are loaded at runtime (`dlopen`), not linked. |
+| `stylo` | all | The build runs Python to expand Stylo's own templates. The bundled Mako and MarkupSafe build tools do not reach the binary. |
 | `windows_x86_64_msvc` | Windows | Ships a generated import library for Windows system DLLs, under the crate's MIT OR Apache-2.0. Only import stubs reach the binary. |
 
 The script lists the libraries that the binaries load from the operating system at runtime
@@ -168,21 +176,12 @@ toolchain (Rust 1.100.1). The toolchain's verbatim license files are in
 When the Rust version changes, CI fails until the toolchain entries in `manual.json` and the texts
 in `licenses/rust/` are audited again.
 
-## Fonts and icons embedded by egui (`epaint_default_fonts`, all platforms)
+## Fonts
 
-The fonts are embedded as data, unmodified. Their copyright lines and license texts are part of
-the notices, and the verbatim upstream license files are in [`licenses/fonts/`](licenses/fonts/).
-
-| Font or glyphs | Copyright | License |
-|---|---|---|
-| Ubuntu Light 0.83 | Copyright 2011 Canonical Ltd. | Ubuntu Font Licence 1.0 |
-| Noto Emoji 1.05 | Copyright 2013 Google Inc. | SIL Open Font License 1.1 |
-| Hack 3.003, including Bitstream Vera and DejaVu parts | Copyright (c) 2018 Source Foundry Authors; Copyright (c) 2003 by Bitstream, Inc. | MIT; Bitstream Vera License; DejaVu changes in the public domain |
-| emoji-icon-font 1.1, egui-icons | Copyright (c) 2014 John Slegers | MIT |
-| IcoMoon Free icons (39 glyphs in emoji-icon-font, 1 in egui-icons) | IcoMoon-Free by Keyamoon | CC BY 4.0 |
-
-NetFix uses the operating system's own fonts at runtime (for example Segoe UI) but does not ship
-them. The NetFix logo, app icon, banner and screenshots were made for this project.
+Asbrun ships no fonts of its own except the small "Mozilla Bullet" list-marker font inside
+`blitz-dom` (see [Bundled third-party material](#bundled-third-party-material)). Text is drawn with
+the operating system's own fonts (for example Segoe UI), which are not shipped. The Asbrun logo,
+app icon, banner and screenshots were made for this project.
 
 ## System libraries, not redistributed
 
@@ -210,25 +209,33 @@ such a build must add those notices; see
 
 ## System tools and fonts
 
-NetFix also uses each operating system's own libraries, tools and fonts at runtime. They are part
-of the operating system, are **not redistributed** with NetFix and are not covered by these
+Asbrun also uses each operating system's own libraries, tools and fonts at runtime. They are part
+of the operating system, are **not redistributed** with Asbrun and are not covered by these
 notices. Examples:
 
 - **Windows:** the Segoe UI and Consolas fonts, the Win32 system DLLs (such as `wlanapi.dll`) and
   built-in tools such as `ipconfig` and `netsh`.
-- **macOS:** the system frameworks (AppKit, Foundation, CoreFoundation, OpenGL), fonts, and tools
+- **macOS:** the system frameworks (AppKit, Foundation, CoreFoundation, CoreText, Metal), fonts, and tools
   such as `networksetup`.
 - **Linux:**
-  - the X11, Wayland, xkbcommon and OpenGL/EGL libraries, which are loaded dynamically;
+  - the X11, xkbcommon, fontconfig, Vulkan and OpenGL/EGL libraries, which are loaded dynamically;
   - the system fonts;
   - tools such as NetworkManager (`nmcli`) or systemd-resolved, where available.
 
 ## Copyleft components
 
-The audit found no GPL, LGPL, AGPL or MPL code in the packages that CI builds, on any platform.
-CI fails if any appears. `self_cell` and IcoMoon Free offer a copyleft license as one
-alternative. NetFix uses them under their permissive alternative, recorded in the
-[exceptions](#exceptions) table.
+The audit found no GPL, LGPL or AGPL code in the packages that CI builds, on any platform, and CI
+fails if any appears.
+
+The packages do contain code under the **Mozilla Public License 2.0**, a file-level copyleft
+license: Stylo (`stylo`, `stylo_atoms`, `stylo_config`, `stylo_dom`, `stylo_static_prefs`,
+`stylo_traits`), `selectors`, `cssparser`, `dtoa-short`, `app_units`, `to_shmem`, `uluru`, and the
+style sheet and font in `blitz-dom`. Asbrun uses these files **unmodified**. MPL-2.0 applies only to
+those files, not to Asbrun's own code, which stays under the MIT License. As MPL-2.0 requires, the
+notices include the license text and say, for each of these components, where its Source Code Form
+is available: the exact release on crates.io, matching the checksum in `Cargo.lock`.
+
+`stylo_taffy` offers MPL-2.0 as one alternative; Asbrun uses it under MIT.
 
 ## Items under manual review
 
@@ -238,14 +245,11 @@ resolved:
 - **objc2 framework crates (macOS only).** These bindings are generated from Apple SDK headers.
   Their upstream license file states that it is unclear whether derived works may be
   redistributed. The crates themselves are licensed under MIT, Zlib or Apache-2.0.
-- **Glyph origins.** Some glyphs in `emoji-icon-font` and `egui-icons` could not be traced to a
-  source (possibly Flatfonts, Wikimedia or Open Sans). Some depict third-party logos, which may be
-  trademarks.
-- **Code generated at build time.**
-  - The `glutin_*_sys` bindings come from the Khronos XML registries (Apache-2.0 and an MIT-style
-    Khronos notice).
-  - The `unicode-general-category` tables come from Unicode 16.0.0 data, but the crate declares
-    only Apache-2.0.
+- **Mozilla Bullet font in `blitz-dom`.** The font file states no license or copyright. It is
+  treated as MPL-2.0 because it is also embedded in the MPL-headed `default.css` of the same
+  crate. This is an inference from the crate's files, not a statement found in them.
+- **Chromium license for AccessKit 0.17 – 0.26 crates.** The `LICENSE.chromium` text shipped was
+  taken from a later AccessKit tag (0.25.2) and not checked against these versions' tags.
 - **Advisory (not a license issue).** `cargo deny` reports `chrono` as unmaintained
   (RUSTSEC-2026-0543). This is reported but does not block the build.
 
@@ -262,26 +266,26 @@ Known gaps:
   release's own `Cargo.lock` were attached to the release pages afterwards.
 - **0.2.0 to 0.5.0, Linux:** the builds contain LGPL-2.1 protocol bindings from
   `wayland-protocols-plasma`. The release notes and attached notices say so.
-- **0.2.0 and 0.3.0:** published before NetFix adopted the MIT License, so they have no `LICENSE`
+- **0.2.0 and 0.3.0:** published before Asbrun adopted the MIT License, so they have no `LICENSE`
   file.
 
-Releases after 0.6.0 ship the complete notices described on this page. Please use the latest release.
+Releases from 0.7.0 on ship the complete notices described on this page. Please use the latest release.
 
 ## Verifying downloads
 
-Every release has a `netfix-<version>-SHA256SUMS.txt` file with the SHA-256 checksum of each
+Every release has a `asbrun-<version>-SHA256SUMS.txt` file (`netfix-…` before 0.8.0) with the SHA-256 checksum of each
 release asset (all packages and `THIRD_PARTY_NOTICES.txt` files) in the standard `sha256sum`
 format (`<hash>  <file name>`). Download it next to the files and run:
 
 ```sh
-sha256sum -c --ignore-missing netfix-<version>-SHA256SUMS.txt      # Linux
-shasum -a 256 -c --ignore-missing netfix-<version>-SHA256SUMS.txt  # macOS
+sha256sum -c --ignore-missing asbrun-<version>-SHA256SUMS.txt      # Linux
+shasum -a 256 -c --ignore-missing asbrun-<version>-SHA256SUMS.txt  # macOS
 ```
 
 On Windows (PowerShell), compare the result with the matching line of the file:
 
 ```powershell
-(Get-FileHash .\netfix-<version>-windows-x86_64.zip -Algorithm SHA256).Hash.ToLower()
+(Get-FileHash .\asbrun-<version>-windows-x86_64.zip -Algorithm SHA256).Hash.ToLower()
 ```
 
 Builds of other commits carry a per-platform `.sha256` file in their workflow artifacts.
@@ -294,5 +298,5 @@ Google Public DNS is a trademark of Google LLC. Cloudflare is a trademark of Clo
 Buy Me a Coffee is a trademark of its owner. Other product names are trademarks of their
 respective owners and are used only to describe compatibility.
 
-NetFix is an independent project and is not affiliated with, endorsed or sponsored by Microsoft,
+Asbrun is an independent project and is not affiliated with, endorsed or sponsored by Microsoft,
 Apple, Google, Cisco or the Wi-Fi Alliance.

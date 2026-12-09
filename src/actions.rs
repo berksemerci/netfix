@@ -13,7 +13,7 @@ pub enum Action {
     ResetDns,
     SetProxy(ProxyConfig),
     ClearProxy,
-    /// Put back the DNS/proxy settings saved before NetFix's first change.
+    /// Put back the DNS/proxy settings saved before Asbrun's first change.
     RestoreBackup,
     Status,
 }

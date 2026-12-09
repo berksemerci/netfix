@@ -1,4 +1,4 @@
-//! netfix core: platform network operations shared by the CLI and the GUI.
+//! asbrun core: platform network operations shared by the CLI and the GUI.
 
 // Declared first so the `t!` macro is available in the modules below.
 #[macro_use]
@@ -9,6 +9,7 @@ pub mod backup;
 pub mod backup_parse_linux;
 pub mod backup_parse_macos;
 pub mod cmd;
+pub mod diagnose;
 pub mod elevate;
 pub mod platform;
 pub mod settings;
@@ -70,7 +71,7 @@ pub const DONATE_URL: &str = "https://buymeacoffee.com/berksemerci";
 
 /// Opens an `https://` URL in the browser of the logged-in desktop user.
 ///
-/// netfix runs elevated, so a plain "open URL" would start the browser with
+/// asbrun runs elevated, so a plain "open URL" would start the browser with
 /// administrator/root rights; the platform layer hands the URL to the user's
 /// own session instead.
 pub fn open_url(url: &str) -> anyhow::Result<()> {

@@ -1,7 +1,7 @@
 """License texts: normalization, identification and copyright notices.
 
 Identification compares the full normalized text of a file with SPDX
-reference texts (``licenses/*.txt``, which are the SPDX texts NetFix ships,
+reference texts (``licenses/*.txt``, which are the SPDX texts Asbrun ships,
 plus ``scripts/licensing/reference/*.txt`` for ids that are only recognized,
 never shipped). Normalization follows the spirit of the SPDX matching
 guidelines: case, whitespace, punctuation, bullets and copyright lines are

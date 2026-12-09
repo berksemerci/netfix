@@ -1,18 +1,18 @@
-//! netfix command-line interface. Network commands require administrator/root
+//! asbrun command-line interface. Network commands require administrator/root
 //! rights; `about` and `licenses` don't.
 
 use clap::{Parser, Subcommand};
-use netfix::{elevate, i18n, third_party, wifi, Action, DnsProvider, ProxyConfig};
+use asbrun::{elevate, i18n, third_party, wifi, Action, DnsProvider, ProxyConfig};
 use std::io::Write;
 
 #[derive(Parser)]
 #[command(
-    name = "netfix",
+    name = "asbrun",
     version,
     about = "Flush DNS, renew your IP, switch DNS providers, manage the system proxy and find the clearest Wi-Fi channel",
-    after_help = "For the graphical app, run netfix-gui. Network commands need administrator/root rights; about and licenses don't.\n\
-                  Output language: --lang en|tr or the NETFIX_LANG environment variable (default: en).\n\n\
-                  Enjoying NetFix? Buy me a coffee: https://buymeacoffee.com/berksemerci"
+    after_help = "For the graphical app, run asbrun-gui. Network commands need administrator/root rights; about and licenses don't.\n\
+                  Output language: --lang en|tr or the ASBRUN_LANG environment variable (default: en).\n\n\
+                  Enjoying Asbrun? Buy me a coffee: https://buymeacoffee.com/berksemerci"
 )]
 struct Cli {
     /// Output language: en (English) or tr (Türkçe)
@@ -58,11 +58,11 @@ enum Cmd {
     Wifi,
     /// Show the backup of your original DNS/proxy settings
     Backup,
-    /// Restore the DNS/proxy settings you had before NetFix changed them
+    /// Restore the DNS/proxy settings you had before Asbrun changed them
     Restore,
     /// Show the version, license and project links
     About,
-    /// Show NetFix's license and third-party notices
+    /// Show Asbrun's license and third-party notices
     Licenses,
 }
 
@@ -87,43 +87,43 @@ impl Cmd {
 }
 
 fn fail(e: impl std::fmt::Display) -> ! {
-    eprintln!("\n❌ {}: {e}", netfix::ts("Error", "Hata"));
+    eprintln!("\n❌ {}: {e}", asbrun::ts("Error", "Hata"));
     std::process::exit(1);
 }
 
 fn wifi_command() {
-    println!("→ {}", netfix::ts("Scanning Wi-Fi networks...", "Wi-Fi ağları taranıyor..."));
+    println!("→ {}", asbrun::ts("Scanning Wi-Fi networks...", "Wi-Fi ağları taranıyor..."));
     match wifi::scan() {
         Ok(Some(scan)) => {
             let rec = wifi::recommend(&scan);
             println!("{}", wifi::report(&scan, &rec));
         }
         Ok(None) => {
-            println!("{}", netfix::ts("No Wi-Fi adapter found on this device.", "Bu cihazda Wi-Fi bağdaştırıcısı bulunamadı."));
+            println!("{}", asbrun::ts("No Wi-Fi adapter found on this device.", "Bu cihazda Wi-Fi bağdaştırıcısı bulunamadı."));
         }
         Err(e) => fail(format!("{e:#}")),
     }
 }
 
 fn backup_command() {
-    match netfix::backup::load() {
+    match asbrun::backup::load() {
         Some(b) => println!(
             "{}\n{}\n\n{}",
-            netfix::t!("Original settings saved on {}:", "{} tarihinde kaydedilen orijinal ayarlar:", b.created),
+            asbrun::t!("Original settings saved on {}:", "{} tarihinde kaydedilen orijinal ayarlar:", b.created),
             b.summary(),
-            netfix::ts("Restore them with: netfix restore", "Geri yüklemek için: netfix restore")
+            asbrun::ts("Restore them with: asbrun restore", "Geri yüklemek için: asbrun restore")
         ),
         None => println!(
             "{}",
-            netfix::ts(
-                "No backup yet. NetFix saves your current DNS and proxy settings before its first change.",
-                "Henüz yedek yok. NetFix, ilk değişiklikten önce mevcut DNS ve proxy ayarlarınızı kaydeder."
+            asbrun::ts(
+                "No backup yet. Asbrun saves your current DNS and proxy settings before its first change.",
+                "Henüz yedek yok. Asbrun, ilk değişiklikten önce mevcut DNS ve proxy ayarlarınızı kaydeder."
             )
         ),
     }
 }
 
-/// Prints to stdout, ignoring a closed pipe (e.g. `netfix licenses | more`).
+/// Prints to stdout, ignoring a closed pipe (e.g. `asbrun licenses | more`).
 fn print_out(text: &str) {
     let mut out = std::io::stdout().lock();
     let _ = out.write_all(text.as_bytes()).and_then(|()| out.flush());
@@ -134,24 +134,24 @@ fn about_command() {
     let n = third_party::components().len();
     let issues = format!("{}/issues", third_party::REPOSITORY_URL);
     let rows = [
-        (netfix::ts("License", "Lisans"), format!("{} ({})", third_party::APP_LICENSE, netfix::ts("free and open source", "ücretsiz ve açık kaynak"))),
+        (asbrun::ts("License", "Lisans"), format!("{} ({})", third_party::APP_LICENSE, asbrun::ts("free and open source", "ücretsiz ve açık kaynak"))),
         (
-            netfix::ts("Third-party", "Üçüncü taraf"),
-            netfix::t!(
-                "{n} components, each under its own license (netfix licenses)",
-                "{n} bileşen, her biri kendi lisansıyla (netfix licenses)"
+            asbrun::ts("Third-party", "Üçüncü taraf"),
+            asbrun::t!(
+                "{n} components, each under its own license (asbrun licenses)",
+                "{n} bileşen, her biri kendi lisansıyla (asbrun licenses)"
             ),
         ),
-        (netfix::ts("Source code", "Kaynak kod"), third_party::REPOSITORY_URL.to_string()),
-        (netfix::ts("Report an issue", "Sorun bildir"), issues),
-        (netfix::ts("Privacy policy", "Gizlilik politikası"), third_party::PRIVACY_URL.to_string()),
-        (netfix::ts("Buy me a coffee", "Kahve ısmarla"), netfix::DONATE_URL.to_string()),
+        (asbrun::ts("Source code", "Kaynak kod"), third_party::REPOSITORY_URL.to_string()),
+        (asbrun::ts("Report an issue", "Sorun bildir"), issues),
+        (asbrun::ts("Privacy policy", "Gizlilik politikası"), third_party::PRIVACY_URL.to_string()),
+        (asbrun::ts("Buy me a coffee", "Kahve ısmarla"), asbrun::DONATE_URL.to_string()),
     ];
     let w = rows.iter().map(|(k, _)| k.chars().count()).max().unwrap_or(0);
     let mut out = format!(
-        "NetFix {v} ({})\n{}\n\n",
-        netfix::os_name(),
-        netfix::ts(
+        "Asbrun {v} ({})\n{}\n\n",
+        asbrun::os_name(),
+        asbrun::ts(
             "Flush DNS, renew your IP, switch DNS providers, manage the system proxy and find the clearest Wi-Fi channel.",
             "DNS önbelleğini temizleyin, IP adresini yenileyin, DNS sağlayıcısını değiştirin, sistem proxy'sini yönetin ve en boş Wi-Fi kanalını bulun."
         )
@@ -161,9 +161,9 @@ fn about_command() {
     }
     out.push_str(&format!(
         "\n{}\n",
-        netfix::ts(
-            "NetFix works entirely on your computer: no account, no telemetry, no analytics.",
-            "NetFix tamamen bilgisayarınızda çalışır: hesap, telemetri veya analiz yok."
+        asbrun::ts(
+            "Asbrun works entirely on your computer: no account, no telemetry, no analytics.",
+            "Asbrun tamamen bilgisayarınızda çalışır: hesap, telemetri veya analiz yok."
         )
     ));
     print_out(&out);
@@ -171,7 +171,7 @@ fn about_command() {
 
 fn main() {
     let cli = Cli::parse();
-    // --lang wins; otherwise NETFIX_LANG / saved preference / English.
+    // --lang wins; otherwise ASBRUN_LANG / saved preference / English.
     match cli.lang {
         Some(l) => i18n::set_lang(l),
         None => {
@@ -189,7 +189,7 @@ fn main() {
     if !elevate::is_elevated() {
         eprintln!(
             "❌ {}\n   {}",
-            netfix::ts("netfix requires administrator rights.", "netfix yönetici yetkisi gerektirir."),
+            asbrun::ts("asbrun requires administrator rights.", "asbrun yönetici yetkisi gerektirir."),
             elevate::how_to_elevate()
         );
         std::process::exit(2);
@@ -204,7 +204,7 @@ fn main() {
     };
     println!("→ {}...", action.title());
     match action.run() {
-        Ok(out) => println!("{out}\n✅ {}", netfix::ts("Done.", "Tamamlandı.")),
+        Ok(out) => println!("{out}\n✅ {}", asbrun::ts("Done.", "Tamamlandı.")),
         Err(e) => fail(format!("{e:#}")),
     }
 }

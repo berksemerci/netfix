@@ -459,15 +459,15 @@ class OutputTest(CrateTest):
         pkg = self.crate("good", files={"LICENSE": mit()}, license="MIT/Apache-2.0")
         doc, _ = self.run_one(pkg)
         comps = tp.platform_components(doc, "linux")
-        args = dict(app_version="9.9.9", app_license_text=mit("2026 NetFix"),
-                    repository="https://example.invalid/netfix",
+        args = dict(app_version="9.9.9", app_license_text=mit("2026 Asbrun"),
+                    repository="https://example.invalid/asbrun",
                     checksums={("good", "1.0.0"): CHECKSUM}, created="2026-01-01T00:00:00Z")
         a = sbom.dumps(sbom.build(doc, "linux", comps, **args))
         self.assertEqual(a, sbom.dumps(sbom.build(doc, "linux", comps, **args)))
         d = json.loads(a)
         self.assertEqual(d["spdxVersion"], "SPDX-2.3")
         root, good = d["packages"]
-        self.assertEqual((root["name"], root["versionInfo"]), ("netfix", "9.9.9"))
+        self.assertEqual((root["name"], root["versionInfo"]), ("asbrun", "9.9.9"))
         self.assertEqual(good["licenseDeclared"], "MIT OR Apache-2.0")
         self.assertEqual(good["licenseConcluded"], "MIT")
         self.assertEqual(good["checksums"][0]["checksumValue"], CHECKSUM)

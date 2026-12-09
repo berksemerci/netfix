@@ -1,4 +1,4 @@
-"""Helpers for scripts/third_party.py (license inventory of NetFix).
+"""Helpers for scripts/third_party.py (license inventory of Asbrun).
 
 Modules:
   spdx       SPDX license expression tokenizer/parser and id validation

@@ -1,5 +1,10 @@
 # License audit: Rust toolchain, embedded fonts and repository assets
 
+> **Historical record.** This audit was made on 2026-11-30 for NetFix 0.7.0 (the egui-based app);
+> names, file paths and figures below are those of that release and are kept as audited. NetFix was
+> renamed Asbrun in 0.8.0, which no longer embeds egui's fonts (`licenses/fonts/`, referenced below, was removed). The current state is in
+> [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md) and `scripts/licensing/reviews.py`.
+
 Audit date: 2026-11-30. Scope: what the Rust toolchain links into NetFix binaries, the fonts compiled into
 them through `epaint_default_fonts` 0.37.0, the system fonts loaded at runtime, and the artwork and
 screenshots in this repository. NetFix's own crates.io dependencies are covered elsewhere (`scripts/third_party.py`).

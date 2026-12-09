@@ -1,10 +1,10 @@
 [Desktop Entry]
 Type=Application
-Name=NetFix
-GenericName=Network repair tool
+Name=Asbrun
+GenericName=Network management tool
 Comment=Flush DNS, renew your IP, switch DNS, manage the proxy and find the clearest Wi-Fi channel
-Exec=netfix-gui
-Icon=netfix
+Exec=asbrun-gui
+Icon=asbrun
 Terminal=false
 Categories=Network;Utility;System;
 Keywords=dns;ip;proxy;wifi;network;

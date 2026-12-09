@@ -879,7 +879,7 @@ fn parse_name_servers(s: &str) -> Vec<String> {
 
 /// True for an even-length, non-empty string of hex digits.
 fn is_hex(s: &str) -> bool {
-    !s.is_empty() && s.len() % 2 == 0 && s.bytes().all(|b| b.is_ascii_hexdigit())
+    !s.is_empty() && s.len().is_multiple_of(2) && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 /// Turns the JSON printed by [`READ_SCRIPT`] into backup records.

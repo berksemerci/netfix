@@ -1,12 +1,12 @@
 //! Small per-user preferences (language, theme), one plain-text file each in
 //! the user's config folder:
-//! - Windows: `%APPDATA%\netfix`
-//! - macOS: `~/Library/Application Support/netfix`
-//! - Linux: `$XDG_CONFIG_HOME/netfix` or `~/.config/netfix`
+//! - Windows: `%APPDATA%\asbrun`
+//! - macOS: `~/Library/Application Support/asbrun`
+//! - Linux: `$XDG_CONFIG_HOME/asbrun` or `~/.config/asbrun`
 
 use std::path::PathBuf;
 
-/// NetFix's per-user config folder.
+/// Asbrun's per-user config folder.
 pub fn config_dir() -> Option<PathBuf> {
     let base = if cfg!(windows) {
         std::env::var_os("APPDATA").map(PathBuf::from)
@@ -17,7 +17,13 @@ pub fn config_dir() -> Option<PathBuf> {
             .map(PathBuf::from)
             .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
     }?;
-    Some(base.join("netfix"))
+    let dir = base.join("asbrun");
+    // Versions before the rename used a "netfix" folder: move it over once.
+    let legacy = base.join("netfix");
+    if !dir.exists() && legacy.is_dir() && std::fs::rename(&legacy, &dir).is_err() {
+        return Some(legacy);
+    }
+    Some(dir)
 }
 
 /// Reads a setting (`None` if unset or unreadable).

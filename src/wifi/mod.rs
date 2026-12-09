@@ -482,7 +482,7 @@ pub fn report(scan: &WifiScan, rec: &Recommendation) -> String {
     out.trim_end().to_string()
 }
 
-/// Realistic sample data for UI development (`NETFIX_DEV_WIFI_DEMO=1` in
+/// Realistic sample data for UI development (`ASBRUN_DEV_WIFI_DEMO=1` in
 /// debug builds) and tests.
 pub fn demo_scan() -> WifiScan {
     let n = |ssid: &str, ch: u16, band: Band, dbm: i32, connected: bool| WifiNetwork {

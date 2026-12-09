@@ -6,7 +6,7 @@
 //! - `ts("Ready", "Hazır")` → `&'static str` for constant text.
 //!
 //! The language is chosen with this priority: `--lang <en|tr>` argument,
-//! `NETFIX_LANG` environment variable, the saved preference, then English.
+//! `ASBRUN_LANG` environment variable, the saved preference, then English.
 
 use std::sync::atomic::{AtomicU8, Ordering};
 
@@ -104,7 +104,7 @@ fn lang_from_args() -> Option<Lang> {
 /// makes it current. Returns the chosen language.
 pub fn init() -> Lang {
     let lang = lang_from_args()
-        .or_else(|| std::env::var("NETFIX_LANG").ok().and_then(|v| Lang::from_code(&v)))
+        .or_else(|| std::env::var("ASBRUN_LANG").ok().and_then(|v| Lang::from_code(&v)))
         .or_else(load_saved)
         .unwrap_or(Lang::En);
     set_lang(lang);

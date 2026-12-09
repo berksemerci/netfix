@@ -1,14 +1,16 @@
 <div align="center">
 
-<img src="assets/logo.svg" alt="NetFix logo" width="128" height="128">
+<img src="assets/logo.svg" alt="Asbrun logo" width="128" height="128">
 
-# NetFix
+# Asbrun
 
-**Fix your connection in one click.**
+**Your network, understood and fixed.**
 
-A fast, native network repair tool for Windows, macOS and Linux:
-flush DNS, renew your IP, switch DNS providers, manage the system proxy and
-find the clearest Wi-Fi channel for your router.
+A fast, native network management utility for Windows, macOS and Linux:
+find out what's wrong with your connection and fix it, switch DNS providers,
+manage the system proxy and find the clearest Wi-Fi channel for your router.
+
+*Asbrun was called NetFix before version 0.8.0.*
 
 [![Latest release](https://img.shields.io/github/v/release/berksemerci/netfix?label=release&color=5B8CFF)](https://github.com/berksemerci/netfix/releases/latest)
 [![Build](https://img.shields.io/github/actions/workflow/status/berksemerci/netfix/build.yml?branch=main&label=build)](https://github.com/berksemerci/netfix/actions/workflows/build.yml)
@@ -33,17 +35,19 @@ find the clearest Wi-Fi channel for your router.
 
 | | |
 |---|---|
-| ⚡ **Quick Fix** | Flushes the DNS cache and renews your IP address with one click. This solves most "connected but no internet" problems. |
+| 🩺 **Smart repair** | Checks internet access, DNS lookups, websites, the proxy and your DNS settings, then offers the fix for each problem it finds. |
+| ⚡ **Quick fix** | Flushes the DNS cache and renews your IP address with one click. This solves most "connected but no internet" problems. |
+| 📄 **Network report** | Interfaces, IP addresses, gateway, DNS servers and proxy settings as text, ready to copy into a support ticket. |
 | 🌐 **DNS switcher** | Switch between Automatic (DHCP), **Google DNS** (8.8.8.8), **Cloudflare DNS** (1.1.1.1) and **OpenDNS** (208.67.222.222). The DNS cache is flushed after every change. |
-| 🛟 **Backup & restore** | Before its first change, NetFix saves your original DNS and proxy settings. One click restores them, even custom company DNS. |
+| 🛟 **Backup & restore** | Before its first change, Asbrun saves your original DNS and proxy settings. One click under **Configure › Profiles** restores them, even custom company DNS. |
 | 🔌 **System proxy** | Set or remove a system-wide HTTP/HTTPS proxy with a bypass list. Input is validated before anything changes. |
 | 📶 **Wi-Fi channel advisor** | Scans nearby networks, scores every channel by interference and tells you which channel to set on your router. |
-| 📡 **Network status** | Shows interfaces, IP addresses, gateway, DNS servers and proxy settings at a glance. |
+| 📡 **Overview** | DNS, proxy and adapters at a glance, with the quick actions one click away. |
 | 📋 **Activity log** | The full output of every system command, ready to copy. |
-| 🌍 **English & Türkçe** | English by default. Switch the language under **Settings** and NetFix remembers your choice. |
-| 🖥️ **Native & lightweight** | A single small executable with no runtime to install. Light, dark or system theme, chosen under **Settings**, with native system fonts. |
-| ⌨️ **CLI included** | The `netfix` command does the same operations for scripts and remote sessions. |
-| 🔒 **Private by design** | Everything runs on your computer. There's no account, telemetry or update ping, and NetFix never contacts a server on its own. |
+| 🌍 **English & Türkçe** | English by default. Switch the language under **Settings** and Asbrun remembers your choice. |
+| 🖥️ **Native** | A single executable with no runtime to install, drawn on the GPU. Light, dark or system theme, chosen under **Settings**, with your system's fonts. |
+| ⌨️ **CLI included** | The `asbrun` command does the same operations for scripts and remote sessions. |
+| 🔒 **Private by design** | Everything runs on your computer. There's no account, telemetry or update ping, and Asbrun never contacts a server on its own. |
 
 ## Screenshots
 
@@ -53,7 +57,7 @@ find the clearest Wi-Fi channel for your router.
     <td width="50%"><img src="docs/screenshots/wifi.png" alt="Wi-Fi channel advisor"></td>
   </tr>
   <tr>
-    <td align="center"><b>Overview</b>: Quick Fix and live network status</td>
+    <td align="center"><b>Overview</b>: status, smart repair and quick actions</td>
     <td align="center"><b>Wi-Fi</b>: channel scores and recommendation</td>
   </tr>
   <tr>
@@ -61,7 +65,7 @@ find the clearest Wi-Fi channel for your router.
     <td width="50%"><img src="docs/screenshots/light.png" alt="Light theme in Turkish"></td>
   </tr>
   <tr>
-    <td align="center"><b>DNS Server</b>: one-click provider switch</td>
+    <td align="center"><b>DNS</b>: one-click provider switch</td>
     <td align="center"><b>Light theme</b>, in Turkish</td>
   </tr>
   <tr>
@@ -69,8 +73,8 @@ find the clearest Wi-Fi channel for your router.
     <td width="50%"><img src="docs/screenshots/about.png" alt="About and licenses page"></td>
   </tr>
   <tr>
-    <td align="center"><b>Settings</b>: theme and language</td>
-    <td align="center"><b>About</b>: license, privacy and open source licenses</td>
+    <td align="center"><b>Settings</b>: theme, language and data</td>
+    <td align="center"><b>About</b>: version, privacy and open source components</td>
   </tr>
 </table>
 
@@ -80,35 +84,35 @@ Get the latest version from the [**Releases**](https://github.com/berksemerci/ne
 
 | Platform | Package | Run |
 |---|---|---|
-| **Windows** 10/11 (x64) | `netfix-<version>-windows-x86_64.zip` | Extract the zip and double-click `netfix-gui.exe`. |
-| **macOS** 11+ (Apple Silicon & Intel) | `netfix-<version>-macos-universal.zip` | Extract the zip and open `NetFix.app`. |
-| **Linux** x64 (glibc 2.35+, X11 or XWayland) | `netfix-<version>-linux-x86_64.tar.gz` | Run `tar xzf netfix-*.tar.gz`, then `./netfix-gui`. To add it to the app menu, put `netfix-gui` on your `PATH` and copy `netfix.desktop` to `~/.local/share/applications/` and `netfix.png` to `~/.local/share/icons/hicolor/256x256/apps/`. |
+| **Windows** 10/11 (x64) | `asbrun-<version>-windows-x86_64.zip` | Extract the zip and double-click `asbrun-gui.exe`. |
+| **macOS** 11+ (Apple Silicon & Intel) | `asbrun-<version>-macos-universal.zip` | Extract the zip and open `Asbrun.app`. |
+| **Linux** x64 (glibc 2.35+, X11; on Wayland via XWayland) | `asbrun-<version>-linux-x86_64.tar.gz` | Run `tar xzf asbrun-*.tar.gz`, then `./asbrun-gui`. To add it to the app menu, put `asbrun-gui` on your `PATH` and copy `asbrun.desktop` to `~/.local/share/applications/` and `asbrun.png` to `~/.local/share/icons/hicolor/256x256/apps/`. |
 
-Each release also has a `netfix-<version>-SHA256SUMS.txt` file. Use it to check that your download is intact: `sha256sum -c netfix-<version>-SHA256SUMS.txt --ignore-missing`, or `Get-FileHash <file>` in PowerShell.
+Each release also has a `asbrun-<version>-SHA256SUMS.txt` file. Use it to check that your download is intact: `sha256sum -c asbrun-<version>-SHA256SUMS.txt --ignore-missing`, or `Get-FileHash <file>` in PowerShell.
 
 > [!NOTE]
 > The builds are not code-signed yet, so you may see a warning the first time you open them.
 >
 > - **Windows:** in SmartScreen, choose *More info* → *Run anyway*.
-> - **macOS:** right-click `NetFix.app` → *Open*, or run `xattr -dr com.apple.quarantine NetFix.app`.
+> - **macOS:** right-click `Asbrun.app` → *Open*, or run `xattr -dr com.apple.quarantine Asbrun.app`.
 
 ## Administrator rights
 
-NetFix changes system network settings, so it **always runs with administrator/root rights**.
+Asbrun changes system network settings, so it **always runs with administrator/root rights**.
 
 - **Desktop app:** relaunches itself elevated when needed.
   - **Windows:** a UAC prompt.
   - **macOS:** your administrator password.
   - **Linux:** `pkexec`.
 
-  If you decline, NetFix explains why it needs the rights and offers to try again.
-- **Command line:** exits with code `2` when not elevated. Use an administrator terminal on Windows, or `sudo netfix …` on macOS and Linux.
+  If you decline, Asbrun explains why it needs the rights and offers to try again.
+- **Command line:** exits with code `2` when not elevated. Use an administrator terminal on Windows, or `sudo asbrun …` on macOS and Linux.
 
 Links, such as the *Buy me a coffee* button, always open in your normal user's browser, never with administrator rights.
 
 ## Wi-Fi channel advisor
 
-NetFix scans the access points around you and estimates the interference on every channel:
+Asbrun scans the access points around you and estimates the interference on every channel:
 
 - **Stronger networks count more.** Their weight grows about 10× for every 10 dB.
 - **2.4 GHz overlap is modelled.** A network on channel 7 also disturbs channels 3–11. Only the non-overlapping channels **1, 6 and 11** are recommended.
@@ -118,7 +122,7 @@ NetFix scans the access points around you and estimates the interference on ever
 You get your current channel's load (Clear / Light / Busy / Congested) and a recommended channel. You'll be told to switch only when another channel is clearly better.
 
 > [!TIP]
-> NetFix can't change your router's settings. Open your router's admin page (often `http://192.168.1.1`, or the address printed on its label) and set the channel under **Wireless › Channel**.
+> Asbrun can't change your router's settings. Open your router's admin page (often `http://192.168.1.1`, or the address printed on its label) and set the channel under **Wireless › Channel**.
 
 **Scanning requirements**
 
@@ -131,7 +135,7 @@ You get your current channel's load (Clear / Light / Busy / Congested) and a rec
 ## Command line
 
 ```console
-$ sudo netfix wifi
+$ sudo asbrun wifi
 → Scanning Wi-Fi networks...
 === Wi-Fi networks (11, interface: wlan0) ===
   SSID                               Signal    Ch     Band  Security
@@ -145,47 +149,49 @@ $ sudo netfix wifi
 
 | Command | Description |
 |---|---|
-| `netfix flush` | Flush the DNS cache |
-| `netfix renew` | Release and renew the IP address |
-| `netfix all` | Flush DNS + renew IP |
-| `netfix dns google` · `netfix dns cloudflare` · `netfix dns opendns` | Switch the DNS provider |
-| `netfix dns-reset` | Set DNS back to automatic (DHCP) |
-| `netfix proxy-set <host> <port> [--bypass "localhost,127.0.0.1"]` | Set the system proxy |
-| `netfix proxy-clear` | Remove the system proxy |
-| `netfix status` | Show the network status |
-| `netfix wifi` | Scan Wi-Fi and recommend the clearest channel |
-| `netfix backup` | Show the saved backup of your original DNS/proxy settings |
-| `netfix restore` | Restore the DNS/proxy settings you had before NetFix changed them |
-| `netfix about` | Version, license and project links (no admin rights needed) |
-| `netfix licenses` | NetFix's license and all third-party notices (no admin rights needed) |
+| `asbrun flush` | Flush the DNS cache |
+| `asbrun renew` | Release and renew the IP address |
+| `asbrun all` | Flush DNS + renew IP |
+| `asbrun dns google` · `asbrun dns cloudflare` · `asbrun dns opendns` | Switch the DNS provider |
+| `asbrun dns-reset` | Set DNS back to automatic (DHCP) |
+| `asbrun proxy-set <host> <port> [--bypass "localhost,127.0.0.1"]` | Set the system proxy |
+| `asbrun proxy-clear` | Remove the system proxy |
+| `asbrun status` | Show the network status |
+| `asbrun wifi` | Scan Wi-Fi and recommend the clearest channel |
+| `asbrun backup` | Show the saved backup of your original DNS/proxy settings |
+| `asbrun restore` | Restore the DNS/proxy settings you had before Asbrun changed them |
+| `asbrun about` | Version, license and project links (no admin rights needed) |
+| `asbrun licenses` | Asbrun's license and all third-party notices (no admin rights needed) |
 
 Add `--lang tr` to any command for Turkish output.
 
 ## Privacy & open source
 
-- **No data leaves your computer.** NetFix has no telemetry, analytics or update check, and makes no network requests of its own. Wi-Fi scan results stay in memory. See the [Privacy Policy](PRIVACY.md).
+- **No data leaves your computer.** Asbrun has no telemetry, analytics or update check, and makes no network requests in the background. Only the Smart repair checks, when you run them, connect to `1.1.1.1`, `8.8.8.8` and `example.com` to test your connection. Wi-Fi scan results stay in memory. See the [Privacy Policy](PRIVACY.md).
 - **Free and open source** under the [MIT License](LICENSE).
 - **Third-party licenses:** every package ships the licenses of all bundled third-party software ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)). You can read them in three places:
   - in the app under **About › Open source licenses**;
   - in the `THIRD_PARTY_NOTICES.txt` file inside each package and on the release page;
-  - with `netfix licenses`.
+  - with `asbrun licenses`.
 - **CI license check:** on every push, pull request and release, CI regenerates the inventory, runs `cargo deny` and checks the linkage and package contents. It fails on an unknown, invalid or copyleft license, on an unreviewed exception or native build step, and when a package is missing its notices. Each release also comes with an SPDX SBOM. These checks are a safeguard, not a legal guarantee; open questions are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md#items-under-manual-review).
 
 ## Language
 
-English is the default. NetFix picks the language in this order:
+English is the default. Asbrun picks the language in this order:
 
 1. The `--lang en|tr` option.
-2. The `NETFIX_LANG=en|tr` environment variable.
+2. The `ASBRUN_LANG=en|tr` environment variable.
 3. The choice saved under **Settings › Language** in the app:
-   - **Windows:** `%APPDATA%\netfix`
-   - **macOS:** `~/Library/Application Support/netfix`
-   - **Linux:** `~/.config/netfix`
+   - **Windows:** `%APPDATA%\asbrun`
+   - **macOS:** `~/Library/Application Support/asbrun`
+   - **Linux:** `~/.config/asbrun`
+
+   A `netfix` folder from an older version is moved there on first start.
 4. English.
 
 ## How it works
 
-NetFix uses each platform's own tools and APIs. It has no background service and collects no telemetry.
+Asbrun uses each platform's own tools and APIs. It has no background service and collects no telemetry.
 
 | Action | Windows | macOS | Linux |
 |---|---|---|---|
@@ -197,7 +203,7 @@ NetFix uses each platform's own tools and APIs. It has no background service and
 
 ## Building from source
 
-You need [Rust](https://rustup.rs) (stable). Build each platform on that platform:
+You need [Rust](https://rustup.rs) (rustup installs the version pinned in `rust-toolchain.toml`) and Python 3. Build each platform on that platform:
 
 ```sh
 git clone https://github.com/berksemerci/netfix.git
@@ -205,13 +211,15 @@ cd netfix
 cargo build --release
 ```
 
-The output is `target/release/netfix-gui` (desktop app) and `target/release/netfix` (CLI).
+The output is `target/release/asbrun-gui` (desktop app) and `target/release/asbrun` (CLI).
 
 <details>
 <summary><b>Platform notes</b></summary>
 
-- **Linux:** you may need X11/Wayland development packages, e.g. on Debian/Ubuntu:
-  `sudo apt install libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libwayland-dev libgl1-mesa-dev`.
+- **All platforms:** Python 3 must be on `PATH` (or set `PYTHON3`): the Stylo CSS engine runs a Python script while it builds.
+- **Linux:** you may need the X11 development packages, e.g. on Debian/Ubuntu:
+  `sudo apt install libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libx11-dev libgl1-mesa-dev`.
+  Asbrun uses X11 only (Wayland sessions run it through XWayland); see [vendor/README.md](vendor/README.md).
 - **Windows (MSVC):** `cargo build --release` is enough.
 - **Windows (GNU toolchain):** install MinGW with
   `winget install --id BrechtSanders.WinLibs.POSIX.MSVCRT --exact`, then run `.\build.ps1`.
@@ -231,11 +239,11 @@ The output is `target/release/netfix-gui` (desktop app) and `target/release/netf
   ```
 
 - **Debug-only environment variables** (release builds ignore them):
-  - `NETFIX_DEV_PREVIEW=1`: open the UI without elevating. Operations will fail.
-  - `NETFIX_DEV_PAGE=dns|proxy|wifi|log|settings|about`: open that page first.
-  - `NETFIX_DEV_THEME=system|light|dark`: override the saved theme.
-  - `NETFIX_DEV_WIFI_DEMO=1`: use sample Wi-Fi data instead of a real scan.
-  - `NETFIX_DEV_SCREENSHOT=1`: show sample data everywhere, used for the screenshots above.
+  - `ASBRUN_DEV_PREVIEW=1`: open the UI without elevating. Operations will fail.
+  - `ASBRUN_DEV_PAGE=overview|smart|report|wifi|dns|proxy|profiles|activity|settings|about|…`: open that page first.
+  - `ASBRUN_DEV_THEME=system|light|dark`: override the saved theme.
+  - `ASBRUN_DEV_WIFI_DEMO=1`: use sample Wi-Fi data instead of a real scan.
+  - `ASBRUN_DEV_SCREENSHOT=1`: show sample data everywhere, used for the screenshots above.
 - **Third-party inventory:** `python scripts/third_party.py` regenerates `third_party/notices.json` from `cargo metadata`. It is embedded in the app and shown under About. Use `--check` to verify it is up to date and passes the license policy (CI runs this). Use `--text <windows|macos|linux> <file>` to write the plain-text notices for one platform, and `--sbom <platform> <file>` to write an SPDX 2.3 SBOM. The Rust toolchain is pinned in `rust-toolchain.toml`, because the notices for the Rust standard library depend on its version.
 - **App icon:** `python scripts/make_icons.py` (needs Pillow and NumPy) renders `assets/logo.svg` into `assets/icon/`. `build.rs` embeds the `.ico` file and version info into the Windows executables without any extra dependency; CI builds the macOS `.icns` file.
 - **CI:** [GitHub Actions](.github/workflows/build.yml) builds all three platforms on every push. A `v*` tag publishes a release.
@@ -244,7 +252,7 @@ The output is `target/release/netfix-gui` (desktop app) and `target/release/netf
 
 ## Support
 
-If NetFix saved you some time, consider buying me a coffee:
+If Asbrun saved you some time, consider buying me a coffee:
 
 <a href="https://buymeacoffee.com/berksemerci"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black" alt="Buy Me a Coffee"></a>
 
@@ -254,6 +262,6 @@ Bug reports and feature requests are welcome in [Issues](https://github.com/berk
 
 ## License
 
-NetFix is free and open-source software, released under the [MIT License](LICENSE). You can use, modify and share it, including commercially, as long as the copyright notice is kept.
+Asbrun is free and open-source software, released under the [MIT License](LICENSE). You can use, modify and share it, including commercially, as long as the copyright notice is kept.
 
-The packages also contain third-party Rust crates, parts of the Rust standard library, fonts and icon glyphs, each under its own permissive license, and they ship those licenses' full texts. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for details and trademarks.
+The packages also contain third-party Rust crates and parts of the Rust standard library, each under its own license, and they ship those licenses' full texts. All are permissive, except the Mozilla Public License 2.0 of the Stylo CSS engine and Blitz's default style sheet, which are used unmodified. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for details and trademarks.

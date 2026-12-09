@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""Verify that a NetFix release package carries its license notices.
+"""Verify that a Asbrun release package carries its license notices.
 
     python scripts/verify_package.py <archive> <windows|linux|macos>
-        [--version X.Y.Z] [--sbom netfix-<version>-<platform>.spdx.json]
+        [--version X.Y.Z] [--sbom asbrun-<version>-<platform>.spdx.json]
 
 Opens the .zip / .tar.gz and requires LICENSE, THIRD_PARTY_NOTICES.txt,
 README.md and the executables. On macOS, LICENSE and THIRD_PARTY_NOTICES.txt
-must also be inside NetFix.app/Contents/Resources/ (identical copies), so the
+must also be inside Asbrun.app/Contents/Resources/ (identical copies), so the
 app keeps its notices when it is dragged out of the archive. The notices must
 name the package version. With --sbom, the SPDX file must be SPDX 2.3 JSON and
-describe NetFix at that version. Exits 1 listing every problem.
+describe Asbrun at that version. Exits 1 listing every problem.
 
 The files may sit at the archive root or under one top-level directory. The
-version defaults to the one in the archive name (netfix-<version>-<platform>...).
+version defaults to the one in the archive name (asbrun-<version>-<platform>...).
 
 Python 3.9+, standard library only.
 """
@@ -31,12 +31,12 @@ from typing import Dict, List, Optional
 NOTICES = "THIRD_PARTY_NOTICES.txt"
 COMMON = ["LICENSE", NOTICES, "README.md"]
 EXECUTABLES = {
-    "windows": ["netfix-gui.exe", "netfix.exe"],
-    "linux": ["netfix-gui", "netfix"],
-    "macos": ["NetFix.app/Contents/MacOS/netfix-gui", "netfix"],
+    "windows": ["asbrun-gui.exe", "asbrun.exe"],
+    "linux": ["asbrun-gui", "asbrun"],
+    "macos": ["Asbrun.app/Contents/MacOS/asbrun-gui", "asbrun"],
 }
-APP_RESOURCES = "NetFix.app/Contents/Resources/"
-NAME_RE = re.compile(r"^netfix-(?P<version>\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]*?)?)-"
+APP_RESOURCES = "Asbrun.app/Contents/Resources/"
+NAME_RE = re.compile(r"^asbrun-(?P<version>\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]*?)?)-"
                      r"(?:windows|linux|macos)[-.]")
 
 
@@ -144,9 +144,9 @@ def verify_sbom(path: Path, version: str) -> List[str]:
     if doc.get("spdxVersion") != "SPDX-2.3":
         problems.append(f"{path.name}: spdxVersion is {doc.get('spdxVersion')!r}, expected SPDX-2.3")
     pkgs = doc.get("packages") or []
-    if not any(p.get("name", "").lower() == "netfix" and p.get("versionInfo") == version
+    if not any(p.get("name", "").lower() == "asbrun" and p.get("versionInfo") == version
                for p in pkgs if isinstance(p, dict)):
-        problems.append(f"{path.name}: no package 'netfix' with versionInfo {version}")
+        problems.append(f"{path.name}: no package 'asbrun' with versionInfo {version}")
     if len(pkgs) < 2:
         problems.append(f"{path.name}: lists no third-party packages")
     return problems
@@ -166,7 +166,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(f"  - {p}", file=sys.stderr)
         return 1
     print(f"{args.archive.name}: LICENSE, {NOTICES}, README.md and executables present"
-          + (" (also in NetFix.app/Contents/Resources)" if args.platform == "macos" else "")
+          + (" (also in Asbrun.app/Contents/Resources)" if args.platform == "macos" else "")
           + (", SBOM ok" if args.sbom else ""))
     return 0
 

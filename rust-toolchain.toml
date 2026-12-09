@@ -1,5 +1,5 @@
-# Release toolchain for NetFix. The Rust standard library and compiler-builtins
-# from this toolchain are linked into every NetFix binary; their exact versions
+# Release toolchain for Asbrun. The Rust standard library and compiler-builtins
+# from this toolchain are linked into every Asbrun binary; their exact versions
 # and licenses are recorded in third_party/manual.json and licenses/rust/1.100.1/.
 # Update all three together.
 [toolchain]

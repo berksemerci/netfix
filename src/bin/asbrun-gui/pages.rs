@@ -1,0 +1,1111 @@
+//! The pages. Pages not built yet show what they will contain.
+
+use crate::app::{use_ui, Page, WifiState};
+use crate::icons::{Icon, Logo};
+use asbrun::diagnose::{self, State};
+use asbrun::settings::ThemeChoice;
+use asbrun::wifi::{Band, ChannelScore};
+use asbrun::{t, ts, Action, DnsProvider, Lang, ProxyConfig};
+use crate::ui::*;
+
+fn chevron(open: bool) -> &'static str {
+    if open {
+        "down"
+    } else {
+        "chev"
+    }
+}
+
+pub fn page(p: Page) -> Element {
+    match p {
+        Page::Overview => rsx! { Overview {} },
+        Page::Smart => rsx! { SmartRepair {} },
+        Page::Report => rsx! { Report {} },
+        Page::Wifi => rsx! { Wifi {} },
+        Page::Dns => rsx! { Dns {} },
+        Page::Proxy => rsx! { Proxy {} },
+        Page::Profiles => rsx! { Profiles {} },
+        Page::Activity => rsx! { Activity {} },
+        Page::Settings => rsx! { Settings {} },
+        Page::About => rsx! { About {} },
+        other => rsx! { Soon { page: other } },
+    }
+}
+
+// ------------------------------------------------------------------ building blocks
+
+#[component]
+fn Head(title: String, sub: String, children: Element) -> Element {
+    rsx! {
+        div { class: "head",
+            div { class: "titles",
+                h1 { "{title}" }
+                p { "{sub}" }
+            }
+            {children}
+        }
+    }
+}
+
+/// Segmented tabs; `on` is the selected index.
+#[component]
+fn Seg(items: Vec<String>, on: usize, onpick: EventHandler<usize>) -> Element {
+    rsx! {
+        div { class: "seg", role: "tablist",
+            for (i, label) in items.into_iter().enumerate() {
+                button {
+                    key: "{i}",
+                    role: "tab",
+                    class: if i == on { "on" } else { "" },
+                    onclick: move |_| onpick.call(i),
+                    "{label}"
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn Mark(state: State) -> Element {
+    let ui = use_ui();
+    let p = ui.pal();
+    match state {
+        State::Ok => rsx! { span { class: "mark ok", Icon { name: "check", color: p.text.to_string(), size: 12, weight: 3.0 } } },
+        State::Problem => rsx! { span { class: "mark bad", "!" } },
+        State::Skipped => rsx! { span { class: "mark skip", Icon { name: "dash", color: p.faint.to_string(), size: 12, weight: 2.5 } } },
+    }
+}
+
+fn btn(base: &str, off: bool) -> String {
+    if off {
+        format!("{base} off")
+    } else {
+        base.to_string()
+    }
+}
+
+/// What a page that isn't built yet will contain.
+fn planned(p: Page) -> (&'static str, Vec<(&'static str, &'static str)>) {
+    let f = |en: &'static str, tr: &'static str, den: &'static str, dtr: &'static str| (ts(en, tr), ts(den, dtr));
+    match p {
+        Page::Speed => (
+            ts("Measure your connection and track your provider over time.", "Bağlantınızı ölçün, sağlayıcınızı zaman içinde izleyin."),
+            vec![
+                f("Internet speed test", "İnternet hız testi", "Download, upload, latency and jitter.", "İndirme, yükleme, gecikme ve dalgalanma."),
+                f("ISP performance tracking", "Sağlayıcı performans takibi", "Results over days and weeks.", "Günler ve haftalar boyunca sonuçlar."),
+                f("Network comparison", "Ağ karşılaştırma", "Compare Wi-Fi, Ethernet and networks you used.", "Wi-Fi, Ethernet ve kullandığınız ağları karşılaştırın."),
+            ],
+        ),
+        Page::Ping => (
+            ts("Check how a host answers and the path traffic takes.", "Bir sunucunun nasıl yanıt verdiğini ve trafiğin izlediği yolu görün."),
+            vec![
+                f("Ping test", "Ping testi", "Round-trip time and packet loss.", "Gidiş-dönüş süresi ve paket kaybı."),
+                f("Traceroute", "Yol izleme", "Every hop to the host, with timings.", "Sunucuya kadar her durak ve süreleri."),
+            ],
+        ),
+        Page::Bench => (
+            ts("Find the fastest DNS server from where you are.", "Bulunduğunuz yerden en hızlı DNS sunucusunu bulun."),
+            vec![f("DNS benchmark", "DNS karşılaştırma", "Times lookups on popular resolvers and your own.", "Popüler sunucularda ve sizinkinde sorgu sürelerini ölçer.")],
+        ),
+        Page::Privacy => (
+            ts("See what your connection reveals.", "Bağlantınızın neleri açığa çıkardığını görün."),
+            vec![
+                f("Network privacy check", "Ağ gizlilik kontrolü", "Public IP, DNS and proxy at a glance.", "Genel IP, DNS ve proxy tek bakışta."),
+                f("DNS leak test", "DNS sızıntı testi", "Which resolvers really answer your lookups.", "Sorgularınızı gerçekte hangi sunucuların yanıtladığı."),
+                f("VPN detection", "VPN algılama", "Whether traffic goes through a VPN.", "Trafiğin VPN üzerinden gidip gitmediği."),
+            ],
+        ),
+        Page::Live => (
+            ts("Watch traffic on your adapters as it happens.", "Bağdaştırıcılarınızdaki trafiği anlık izleyin."),
+            vec![f("Network monitor", "Ağ izleyici", "Live download and upload per adapter.", "Bağdaştırıcı başına anlık indirme ve yükleme.")],
+        ),
+        Page::Apps => (
+            ts("Which apps use the network, and where they connect.", "Hangi uygulamaların ağı kullandığı ve nereye bağlandığı."),
+            vec![
+                f("Application network monitor", "Uygulama ağ izleyici", "Traffic per app.", "Uygulama başına trafik."),
+                f("Connection viewer", "Bağlantı görüntüleyici", "Open connections with addresses and ports.", "Açık bağlantılar, adresler ve portlar."),
+            ],
+        ),
+        Page::Usage => (
+            ts("Keep data use and bandwidth under control.", "Veri kullanımını ve bant genişliğini kontrol altında tutun."),
+            vec![
+                f("Data usage manager", "Veri kullanım yöneticisi", "Daily and monthly totals, with limits.", "Günlük ve aylık toplamlar, limitlerle."),
+                f("Bandwidth limiter", "Bant genişliği sınırlayıcı", "Cap the speed of chosen apps.", "Seçilen uygulamaların hızını sınırlayın."),
+            ],
+        ),
+        Page::History => (
+            ts("What happened on your connection, and when.", "Bağlantınızda ne olduğu ve ne zaman olduğu."),
+            vec![f("Connection history", "Bağlantı geçmişi", "Drops, network changes and test results.", "Kopmalar, ağ değişiklikleri ve test sonuçları.")],
+        ),
+        Page::Ethernet => (
+            ts("Check the cable connection.", "Kablolu bağlantıyı kontrol edin."),
+            vec![f("Ethernet analyzer", "Ethernet analizi", "Link speed, duplex and errors.", "Bağlantı hızı, çift yön ve hatalar.")],
+        ),
+        Page::Devices => (
+            ts("See what else is on your network.", "Ağınızda başka neler olduğunu görün."),
+            vec![f("Local network discovery", "Yerel ağ keşfi", "Devices with names, addresses and makers.", "Cihazlar; adları, adresleri ve üreticileri.")],
+        ),
+        Page::Adapters => (
+            ts("Everything about your network adapters.", "Ağ bağdaştırıcılarınız hakkında her şey."),
+            vec![
+                f("Network adapter manager", "Ağ bağdaştırıcısı yöneticisi", "Turn adapters on and off, see their state.", "Bağdaştırıcıları açın, kapatın, durumlarını görün."),
+                f("Network information", "Ağ bilgileri", "Addresses, gateway and DNS per adapter.", "Bağdaştırıcı başına adresler, ağ geçidi ve DNS."),
+                f("MAC address viewer", "MAC adresi görüntüleyici", "Hardware addresses of every adapter.", "Her bağdaştırıcının donanım adresi."),
+                f("IPv4 & IPv6 manager", "IPv4 ve IPv6 yöneticisi", "Static or automatic addresses.", "Sabit ya da otomatik adresler."),
+                f("MTU optimization", "MTU iyileştirme", "Find and set the best packet size.", "En iyi paket boyutunu bulun ve ayarlayın."),
+            ],
+        ),
+        Page::Hosts => (
+            ts("Edit the hosts file safely.", "Hosts dosyasını güvenle düzenleyin."),
+            vec![f("Hosts manager", "Hosts yöneticisi", "Add, turn off and remove entries, with a backup.", "Girdi ekleyin, kapatın, silin; yedekle birlikte.")],
+        ),
+        Page::Firewall => (
+            ts("See and change firewall rules.", "Güvenlik duvarı kurallarını görün ve değiştirin."),
+            vec![f("Firewall manager", "Güvenlik duvarı yöneticisi", "Rules per app, on or off.", "Uygulama başına kurallar, açık ya da kapalı.")],
+        ),
+        _ => ("", Vec::new()),
+    }
+}
+
+#[component]
+fn Soon(page: Page) -> Element {
+    let _ui = use_ui();
+    let (sub, items) = planned(page);
+    rsx! {
+        Head { title: page.title().to_string(), sub: sub.to_string() }
+        div { class: "content",
+            div { class: "group",
+                for (i, (name, desc)) in items.iter().enumerate() {
+                    div { key: "{i}", class: "row",
+                        div { class: "grow",
+                            div { class: "lbl", "{name}" }
+                            div { class: "sub", "{desc}" }
+                        }
+                        span { class: "tag", {ts("Planned", "Planlandı")} }
+                    }
+                }
+            }
+            p { class: "note", {ts("Coming in a later version of Asbrun.", "Asbrun'un sonraki bir sürümünde gelecek.")} }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ Overview
+
+#[component]
+fn Overview() -> Element {
+    let ui = use_ui();
+    let p = ui.pal();
+    let busy = ui.is_busy();
+    let current = ui.current.read().clone();
+    let backup = ui.backup.read().clone();
+    let (dns, proxy, adapters) = match &current {
+        Some(Ok(s)) => (
+            diagnose::describe_dns(s),
+            if s.proxy.enabled { s.proxy.server.clone().unwrap_or_else(|| ts("On", "Açık").into()) } else { ts("Off", "Kapalı").into() },
+            s.dns.clone(),
+        ),
+        Some(Err(_)) => ("—".into(), "—".into(), Vec::new()),
+        None => ("…".into(), "…".into(), Vec::new()),
+    };
+    let saved = backup.as_ref().map(|b| b.created.clone()).unwrap_or_else(|| ts("Not yet", "Henüz yok").into());
+    let quick = [
+        (ts("Quick fix: flush DNS and renew IP", "Hızlı onarım: DNS temizle, IP yenile"), Some(Action::QuickFix), None),
+        (ts("Flush DNS cache", "DNS önbelleğini temizle"), Some(Action::FlushDns), None),
+        (ts("Renew IP address", "IP adresini yenile"), Some(Action::RenewIp), None),
+        (ts("Open the network report", "Ağ raporunu aç"), None, Some(Page::Report)),
+    ];
+    rsx! {
+        Head {
+            title: Page::Overview.title().to_string(),
+            sub: ts("Your connection at a glance.", "Bağlantınız tek bakışta.").to_string(),
+        }
+        div { class: "content",
+            div { class: "stats",
+                div { class: "stat",
+                    div { class: "k", "DNS" }
+                    div { class: "v", "{dns}" }
+                    div { class: "s", {ts("All active adapters", "Tüm etkin bağdaştırıcılar")} }
+                }
+                div { class: "stat",
+                    div { class: "k", "Proxy" }
+                    div { class: "v", "{proxy}" }
+                    div { class: "s", {ts("System proxy", "Sistem proxy'si")} }
+                }
+                div { class: "stat",
+                    div { class: "k", {ts("Original settings", "Orijinal ayarlar")} }
+                    div { class: "v", "{saved}" }
+                    div { class: "s", {ts("Saved before the first change", "İlk değişiklikten önce kaydedilir")} }
+                }
+            }
+            div { class: "band",
+                Icon { name: "wrench", color: p.text.to_string(), size: 22 }
+                div { class: "grow",
+                    div { class: "t", {ts("Something not working?", "Bir şey mi çalışmıyor?")} }
+                    div { class: "d", {ts("Smart repair checks the connection and fixes what it finds.", "Akıllı onarım bağlantıyı kontrol eder ve bulduğunu düzeltir.")} }
+                }
+                button {
+                    class: btn("btn pri lg", busy),
+                    onclick: move |_| {
+                        ui.go(Page::Smart);
+                        ui.run_checks();
+                    },
+                    {ts("Run smart repair", "Akıllı onarımı çalıştır")}
+                }
+            }
+            div { class: "cols",
+                div {
+                    div { class: "cap", {ts("Adapters", "Bağdaştırıcılar")} }
+                    div { class: "group",
+                        if adapters.is_empty() {
+                            div { class: "row", span { class: "val", {ts("Reading settings…", "Ayarlar okunuyor…")} } }
+                        }
+                        for (i, a) in adapters.iter().enumerate() {
+                            div { key: "{i}", class: "row",
+                                span { class: "lbl grow", "{a.interface}" }
+                                span { class: "val mono",
+                                    {a.servers.as_ref().filter(|s| !s.is_empty()).map(|s| s.join(", ")).unwrap_or_else(|| ts("automatic DNS", "otomatik DNS").into())}
+                                }
+                            }
+                        }
+                    }
+                }
+                div {
+                    div { class: "cap", {ts("Quick actions", "Hızlı işlemler")} }
+                    div { class: "group",
+                        for (i, (label, action, target)) in quick.into_iter().enumerate() {
+                            div {
+                                key: "{i}",
+                                class: "row click",
+                                onclick: move |_| {
+                                    if let Some(a) = action.clone() {
+                                        ui.run(a);
+                                    } else if let Some(t) = target {
+                                        ui.go(t);
+                                    }
+                                },
+                                span { class: "lbl grow", "{label}" }
+                                Icon { name: "chev", color: p.faint.to_string(), size: 16 }
+                            }
+                        }
+                    }
+                }
+            }
+            p { class: "note", {ts("Renewing the IP address can drop the connection for a few seconds.", "IP adresini yenilemek bağlantıyı birkaç saniye kesebilir.")} }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ Smart repair
+
+#[component]
+fn SmartRepair() -> Element {
+    let ui = use_ui();
+    let p = ui.pal();
+    let busy = ui.is_busy();
+    let checking = (ui.checking)();
+    let checks = ui.checks.read().clone();
+    let at = ui.checked_at.read().clone().unwrap_or_default();
+    let mut fixes: Vec<Action> = Vec::new();
+    for c in checks.iter().flatten() {
+        if let Some(f) = &c.fix {
+            if c.state == State::Problem && !fixes.contains(f) {
+                fixes.push(f.clone());
+            }
+        }
+    }
+    let count = |s: State| checks.iter().flatten().filter(|c| c.state == s).count();
+    let (bad, good, skip) = (count(State::Problem), count(State::Ok), count(State::Skipped));
+    let n = fixes.len();
+    let all = fixes.clone();
+    rsx! {
+        Head {
+            title: Page::Smart.title().to_string(),
+            sub: ts("Finds what's wrong with the connection and fixes it.", "Bağlantıdaki sorunu bulur ve düzeltir.").to_string(),
+            button { class: btn("btn", busy), onclick: move |_| ui.run_checks(),
+                Icon { name: "refresh", color: p.text.to_string(), size: 15, weight: 2.0 }
+                if checks.is_some() { {ts("Check again", "Yeniden kontrol et")} } else { {ts("Run checks", "Kontrolleri başlat")} }
+            }
+            if n > 0 {
+                button {
+                    class: btn("btn pri", busy),
+                    onclick: move |_| {
+                        let list = all.clone();
+                        ui.job(t!("Fix {n} problems", "{n} sorunu düzelt"), move || {
+                            let mut log = Vec::new();
+                            for a in list {
+                                let out = a.run().map_err(|e| format!("{}: {e:#}", a.title()))?;
+                                log.push(format!("== {} ==\n{out}", a.title()));
+                            }
+                            Ok(log.join("\n\n"))
+                        });
+                    },
+                    {t!("Fix {n} problems", "{n} sorunu düzelt")}
+                }
+            }
+        }
+        div { class: "content",
+            if checking {
+                div { class: "empty",
+                    div { class: "t", {ts("Checking the connection…", "Bağlantı kontrol ediliyor…")} }
+                    div { {ts("This takes a few seconds.", "Bu birkaç saniye sürer.")} }
+                }
+            } else if let Some(list) = checks {
+                div { class: "caprow",
+                    span { style: "flex:1;font-size:13.5px",
+                        b { {t!("{bad} problems", "{bad} sorun")} }
+                        span { style: "color:var(--muted)", {t!(" · {good} passed · {skip} skipped · checked {at}", " · {good} geçti · {skip} atlandı · kontrol {at}")} }
+                    }
+                }
+                div { class: "group",
+                    for (i, c) in list.into_iter().enumerate() {
+                        div { key: "{i}", class: "row",
+                            Mark { state: c.state }
+                            span { style: "width:130px;font-size:13.5px;font-weight:600;flex:none", "{c.title}" }
+                            span { class: "val grow", "{c.detail}" }
+                            if let (State::Problem, Some(fix)) = (c.state, c.fix.clone()) {
+                                button { class: btn("btn sm", busy), onclick: move |_| ui.run(fix.clone()), {fix_label(c.fix.as_ref())} }
+                            }
+                        }
+                    }
+                }
+                p { class: "note", {ts("Fixes that change DNS or the proxy save your original settings first. Restore them under Configure › Profiles.", "DNS'i veya proxy'yi değiştiren düzeltmeler önce orijinal ayarlarınızı kaydeder. Yapılandırma › Profiller'den geri yükleyebilirsiniz.")} }
+            } else {
+                div { class: "empty",
+                    Icon { name: "wrench", color: p.faint.to_string(), size: 30 }
+                    div { class: "t", {ts("Check the connection", "Bağlantıyı kontrol edin")} }
+                    div { style: "max-width:430px",
+                        {t!(
+                            "Asbrun connects to 1.1.1.1 and 8.8.8.8 and looks up {}. Nothing else is sent.",
+                            "Asbrun 1.1.1.1 ve 8.8.8.8'e bağlanır ve {} adresini sorgular. Başka hiçbir şey gönderilmez.",
+                            diagnose::LOOKUP_HOST
+                        )}
+                    }
+                    button { class: btn("btn pri lg", busy), style: "margin-top:8px", onclick: move |_| ui.run_checks(),
+                        {ts("Run checks", "Kontrolleri başlat")}
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn fix_label(a: Option<&Action>) -> &'static str {
+    match a {
+        Some(Action::SetDns(_)) => ts("Switch DNS", "DNS'i değiştir"),
+        Some(Action::FlushDns) => ts("Flush", "Temizle"),
+        Some(Action::RenewIp) => ts("Renew IP", "IP yenile"),
+        Some(Action::ClearProxy) => ts("Turn off proxy", "Proxy'yi kapat"),
+        _ => ts("Fix", "Düzelt"),
+    }
+}
+
+// ------------------------------------------------------------------ Network report
+
+#[component]
+fn Report() -> Element {
+    let ui = use_ui();
+    let p = ui.pal();
+    use_hook(move || {
+        if ui.report.peek().is_none() {
+            ui.load_report();
+        }
+    });
+    let report = ui.report.read().clone();
+    let at = ui.report_at.read().clone().unwrap_or_default();
+    let text = match &report {
+        Some(Ok(s)) => s.clone(),
+        Some(Err(e)) => e.clone(),
+        None => String::new(),
+    };
+    let copy = text.clone();
+    rsx! {
+        Head {
+            title: Page::Report.title().to_string(),
+            sub: ts("Addresses, gateway, DNS and proxy, ready to copy.", "Adresler, ağ geçidi, DNS ve proxy; kopyalamaya hazır.").to_string(),
+            button { class: "btn", onclick: move |_| ui.load_report(),
+                Icon { name: "refresh", color: p.text.to_string(), size: 15, weight: 2.0 }
+                {ts("Refresh", "Yenile")}
+            }
+            button { class: btn("btn", text.is_empty()), onclick: move |_| ui.copy(copy.clone()),
+                Icon { name: "copy", color: p.text.to_string(), size: 15, weight: 2.0 }
+                {ts("Copy", "Kopyala")}
+            }
+        }
+        div { class: "content",
+            if report.is_none() {
+                div { class: "empty", div { class: "t", {ts("Reading the network configuration…", "Ağ yapılandırması okunuyor…")} } }
+            } else {
+                pre { class: "out mono", "{text}" }
+                p { class: "note", {t!("Read at {at}. Share it with whoever helps you; it contains your local addresses.", "{at} itibarıyla. Size yardım eden kişiyle paylaşabilirsiniz; yerel adreslerinizi içerir.")} }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ Wi-Fi
+
+#[component]
+fn Wifi() -> Element {
+    let ui = use_ui();
+    let p = ui.pal();
+    let mut tab = use_signal(|| 0usize);
+    use_hook(move || {
+        if matches!(*ui.wifi.peek(), WifiState::Idle) {
+            ui.scan_wifi();
+        }
+    });
+    let state = ui.wifi.read().clone();
+    let scanning = matches!(state, WifiState::Scanning);
+    let at = ui.wifi_at.read().clone();
+    let tabs = vec![ts("Channels", "Kanallar").to_string(), ts("Roaming", "Dolaşım").to_string()];
+    rsx! {
+        Head {
+            title: "Wi-Fi".to_string(),
+            sub: ts("Find the clearest channel for your router.", "Modeminiz için en boş kanalı bulun.").to_string(),
+            Seg { items: tabs, on: tab(), onpick: move |i| tab.set(i) }
+            if let Some(at) = at {
+                span { class: "note", style: "margin-bottom:9px", {t!("Scanned {at}", "Tarandı {at}")} }
+            }
+            button { class: btn("btn", scanning), onclick: move |_| ui.scan_wifi(),
+                Icon { name: "refresh", color: p.text.to_string(), size: 15, weight: 2.0 }
+                {ts("Scan", "Tara")}
+            }
+        }
+        div { class: "content",
+            if tab() == 1 {
+                div { class: "group",
+                    div { class: "row",
+                        div { class: "grow",
+                            div { class: "lbl", {ts("Wi-Fi roaming analysis", "Wi-Fi dolaşım analizi")} }
+                            div { class: "sub", {ts("How your device moves between access points, and how long each switch takes.", "Cihazınızın erişim noktaları arasında nasıl geçtiği ve her geçişin ne kadar sürdüğü.")} }
+                        }
+                        span { class: "tag", {ts("Planned", "Planlandı")} }
+                    }
+                }
+            } else {
+                match state {
+                    WifiState::Idle | WifiState::Scanning => rsx! {
+                        div { class: "empty",
+                            div { class: "t", {ts("Scanning nearby networks…", "Yakındaki ağlar taranıyor…")} }
+                            div { {ts("This takes a few seconds.", "Bu birkaç saniye sürer.")} }
+                        }
+                    },
+                    WifiState::NoAdapter => rsx! {
+                        div { class: "empty",
+                            Icon { name: "wifi", color: p.faint.to_string(), size: 30 }
+                            div { class: "t", {ts("No Wi-Fi adapter found", "Wi-Fi bağdaştırıcısı bulunamadı")} }
+                            div { {ts("Channel advice needs a wireless adapter that is turned on.", "Kanal önerisi için açık bir kablosuz bağdaştırıcı gerekir.")} }
+                        }
+                    },
+                    WifiState::Error(e) => rsx! {
+                        div { class: "empty",
+                            div { class: "t", {ts("Wi-Fi scan failed", "Wi-Fi taraması başarısız")} }
+                            div { class: "mono", style: "max-width:560px", "{e}" }
+                        }
+                    },
+                    WifiState::Ready(scan) => rsx! { WifiResults { scan: *scan } },
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn WifiResults(scan: asbrun::wifi::WifiScan) -> Element {
+    let _ui = use_ui();
+    let rec = asbrun::wifi::recommend(&scan);
+    let mut show_all = use_signal(|| false);
+    let current = rec.current.clone();
+    let best_same = current.as_ref().and_then(|c| match c.band {
+        Band::Ghz2_4 => rec.best_2_4.clone(),
+        Band::Ghz5 => rec.best_5.clone(),
+        Band::Ghz6 => None,
+    });
+    let (headline, big, small) = match (&current, &best_same) {
+        (Some(c), Some(b)) if rec.should_switch => (
+            t!("Move your router to channel {}", "Modeminizi {}. kanala alın", b.channel),
+            b.channel.to_string(),
+            t!("now {}", "şu an {}", c.channel),
+        ),
+        (Some(c), _) => (
+            t!("Channel {} is a good choice", "{}. kanal iyi bir seçim", c.channel),
+            c.channel.to_string(),
+            c.band.label().to_string(),
+        ),
+        _ => (ts("Not connected over Wi-Fi", "Wi-Fi ile bağlı değilsiniz").to_string(), String::new(), String::new()),
+    };
+    let advice = rec.advice.join(" ");
+    let cur_ch = |band: Band| current.as_ref().filter(|c| c.band == band).map(|c| c.channel);
+    let (you24, best24) = (cur_ch(Band::Ghz2_4), rec.best_2_4.as_ref().map(|b| b.channel));
+    let (you5, best5) = (cur_ch(Band::Ghz5), rec.best_5.as_ref().map(|b| b.channel));
+    let max = rec.channels_2_4.iter().map(|c| c.score).fold(0.0f32, f32::max).max(0.01);
+    let nets = scan.sorted_by_signal().into_iter().cloned().collect::<Vec<_>>();
+    let total = nets.len();
+    let shown: Vec<_> = if show_all() { nets } else { nets.into_iter().take(5).collect() };
+    rsx! {
+        div { class: "band soft",
+            div { class: "grow",
+                div { class: "t", "{headline}" }
+                div { class: "d", "{advice}" }
+            }
+            if !big.is_empty() {
+                div { style: "text-align:center;flex:none;padding:0 8px",
+                    div { style: "font-size:34px;font-weight:700;line-height:1", "{big}" }
+                    div { class: "note", style: "margin-top:4px", "{small}" }
+                }
+            }
+        }
+        div { class: "cols",
+            div {
+                div { class: "cap", {ts("2.4 GHz · taller = busier", "2.4 GHz · uzun = yoğun")} }
+                div { class: "group", style: "padding:14px 16px 12px",
+                    div { class: "chart",
+                        for c in rec.channels_2_4.iter() {
+                            {bar(c, max, you24, best24)}
+                        }
+                    }
+                    div { class: "legend",
+                        span { span { class: "sw you" } {ts("Your channel", "Kanalınız")} }
+                        span { span { class: "sw" } {ts("Recommended", "Önerilen")} }
+                    }
+                }
+                div { class: "cap", style: "margin-top:12px", {ts("5 GHz", "5 GHz")} }
+                div { class: "chips",
+                    for c in rec.channels_5.iter() {
+                        span {
+                            key: "{c.channel}",
+                            class: if Some(c.channel) == you5 { "chip you" } else if Some(c.channel) == best5 { "chip best" } else { "chip" },
+                            {if c.dfs { format!("{} · DFS", c.channel) } else { c.channel.to_string() }}
+                        }
+                    }
+                }
+            }
+            div {
+                div { class: "cap", {t!("Nearby networks · {total}", "Yakındaki ağlar · {total}")} }
+                div { class: "group",
+                    for (i, n) in shown.iter().enumerate() {
+                        div { key: "{i}", class: "row",
+                            div { class: "grow", style: "display:flex;gap:8px;align-items:center;white-space:nowrap;overflow:hidden",
+                                span { class: "lbl", "{n.display_ssid()}" }
+                                if n.connected {
+                                    span { class: "tag", {ts("You", "Siz")} }
+                                }
+                            }
+                            span { class: "val", style: "width:92px", "{n.channel} · {n.band.label()}" }
+                            span { class: "val", style: "width:40px;text-align:right", "{n.quality()}%" }
+                        }
+                    }
+                    if total > 5 {
+                        div { class: "row",
+                            a { onclick: move |_| show_all.set(!show_all()),
+                                if show_all() { {ts("Show fewer", "Daha az göster")} } else { {ts("Show all", "Tümünü göster")} }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        p { class: "note",
+            {ts(
+                "Asbrun can't change the channel itself. Open your router's admin page (often 192.168.1.1) → Wireless → Channel.",
+                "Asbrun kanalı kendisi değiştiremez. Modeminizin yönetim sayfasını açın (genellikle 192.168.1.1) → Kablosuz → Kanal.",
+            )}
+        }
+    }
+}
+
+fn bar(c: &ChannelScore, max: f32, you: Option<u16>, best: Option<u16>) -> Element {
+    let h = ((c.score / max) * 100.0).clamp(3.0, 100.0);
+    let (cls, label) = if Some(c.channel) == you {
+        ("b you", "n hi")
+    } else if Some(c.channel) == best {
+        ("b best", "n hi")
+    } else {
+        ("b", "n")
+    };
+    rsx! {
+        div { key: "{c.channel}", class: "c",
+            div { class: cls, style: "height:{h}%" }
+            span { class: label, "{c.channel}" }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ DNS
+
+#[component]
+fn Dns() -> Element {
+    let ui = use_ui();
+    let p = ui.pal();
+    let busy = ui.is_busy();
+    let mut tab = use_signal(|| 0usize);
+    let in_use = ui.current.read().as_ref().and_then(|r| r.as_ref().ok()).and_then(diagnose::in_use);
+    let mut pick = use_signal(|| None::<Option<DnsProvider>>);
+    let chosen = pick().or(in_use).unwrap_or(Some(DnsProvider::Cloudflare));
+    let options: [(Option<DnsProvider>, &str, String); 4] = [
+        (None, ts("Automatic", "Otomatik"), ts("Use the DNS servers your router hands out.", "Modeminizin verdiği DNS sunucularını kullanır.").into()),
+        (Some(DnsProvider::Google), "Google DNS", "8.8.8.8 · 8.8.4.4".into()),
+        (Some(DnsProvider::Cloudflare), "Cloudflare DNS", t!("1.1.1.1 · 1.0.0.1 · privacy-focused, very fast", "1.1.1.1 · 1.0.0.1 · gizlilik odaklı, çok hızlı")),
+        (Some(DnsProvider::Opendns), "OpenDNS", t!("208.67.222.222 · 208.67.220.220 · by Cisco", "208.67.222.222 · 208.67.220.220 · Cisco")),
+    ];
+    let apply_label = match chosen {
+        None => ts("Use automatic DNS", "Otomatik DNS'e geç").to_string(),
+        Some(pr) => t!("Switch to {}", "{} kullan", pr.name()),
+    };
+    let tabs = vec![ts("Servers", "Sunucular").to_string(), ts("Cache", "Önbellek").to_string()];
+    rsx! {
+        Head {
+            title: "DNS".to_string(),
+            sub: ts("Choose which server turns site names into addresses.", "Site adlarını adreslere çeviren sunucuyu seçin.").to_string(),
+            Seg { items: tabs, on: tab(), onpick: move |i| tab.set(i) }
+        }
+        div { class: "content",
+            if tab() == 0 {
+                div {
+                    div { class: "cap", {ts("DNS server", "DNS sunucusu")} }
+                    div { class: "group",
+                        for (i, (choice, name, sub)) in options.into_iter().enumerate() {
+                            div { key: "{i}", class: "row click", onclick: move |_| pick.set(Some(choice)),
+                                div { class: "grow",
+                                    div { class: "lbl", style: "display:flex;gap:8px;align-items:center",
+                                        "{name}"
+                                        if in_use == Some(choice) {
+                                            span { class: "tag", {ts("In use", "Kullanımda")} }
+                                        }
+                                    }
+                                    div { class: "sub", "{sub}" }
+                                }
+                                span { class: if chosen == choice { "radio on" } else { "radio" } }
+                            }
+                        }
+                    }
+                }
+                div { class: "actions",
+                    span { class: "grow", {ts("Applies to all active adapters, then flushes the DNS cache.", "Tüm etkin bağdaştırıcılara uygulanır, ardından DNS önbelleği temizlenir.")} }
+                    button {
+                        class: btn("btn pri", busy),
+                        onclick: move |_| ui.run(match chosen {
+                            None => Action::ResetDns,
+                            Some(pr) => Action::SetDns(pr),
+                        }),
+                        "{apply_label}"
+                    }
+                }
+            } else {
+                div { class: "group",
+                    div { class: "row",
+                        div { class: "grow",
+                            div { class: "lbl", {ts("Flush the DNS cache", "DNS önbelleğini temizle")} }
+                            div { class: "sub", {ts("Removes stale or broken entries so names are looked up again.", "Eski veya hatalı kayıtları siler; adlar yeniden sorgulanır.")} }
+                        }
+                        button { class: btn("btn", busy), onclick: move |_| ui.run(Action::FlushDns),
+                            Icon { name: "refresh", color: p.text.to_string(), size: 15, weight: 2.0 }
+                            {ts("Flush", "Temizle")}
+                        }
+                    }
+                    div { class: "row",
+                        div { class: "grow",
+                            div { class: "lbl", {ts("DNS cache viewer", "DNS önbellek görüntüleyici")} }
+                            div { class: "sub", {ts("Browse and search the cached entries.", "Önbellekteki kayıtlara göz atın ve arayın.")} }
+                        }
+                        span { class: "tag", {ts("Planned", "Planlandı")} }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ Proxy
+
+fn validate_proxy(host: &str, port: &str, bypass: &str) -> Result<ProxyConfig, (u8, &'static str)> {
+    let host = host.trim();
+    if host.is_empty() {
+        return Err((0, ts("Enter the server address.", "Sunucu adresini yazın.")));
+    }
+    if host.contains(char::is_whitespace) || host.contains("://") {
+        return Err((0, ts("Without a protocol, e.g. proxy.example.com.", "Protokol olmadan yazın, ör. proxy.ornek.com.")));
+    }
+    let port = match port.trim().parse::<u16>() {
+        Ok(p) if p > 0 => p,
+        _ => return Err((1, ts("Use 1–65535.", "1–65535 arası olmalı."))),
+    };
+    let bypass = bypass.trim();
+    Ok(ProxyConfig { host: host.to_string(), port, bypass: (!bypass.is_empty()).then(|| bypass.to_string()) })
+}
+
+/// Splits a saved "host:port" proxy server (other formats leave the form empty).
+fn split_server(s: &str) -> (String, String) {
+    match s.rsplit_once(':') {
+        Some((h, p)) if !h.contains(['=', ';']) && p.parse::<u16>().is_ok() => (h.to_string(), p.to_string()),
+        _ => (String::new(), String::new()),
+    }
+}
+
+#[component]
+fn Proxy() -> Element {
+    let ui = use_ui();
+    let busy = ui.is_busy();
+    let saved = ui.current.read().as_ref().and_then(|r| r.as_ref().ok()).map(|s| s.proxy.clone());
+    let init = saved.clone();
+    let mut enabled = use_signal(|| init.as_ref().is_some_and(|p| p.enabled));
+    let init_server = split_server(init.as_ref().and_then(|p| p.server.as_deref()).unwrap_or(""));
+    let mut host = use_signal(|| init_server.0.clone());
+    let mut port = use_signal(|| init_server.1.clone());
+    let init_bypass = init.as_ref().and_then(|p| p.bypass.clone()).unwrap_or_else(|| "localhost, 127.0.0.1".into());
+    let mut bypass = use_signal(|| init_bypass.clone());
+    let mut error = use_signal(|| None::<(u8, &'static str)>);
+    let reset = move |_| {
+        let s = saved.clone();
+        enabled.set(s.as_ref().is_some_and(|p| p.enabled));
+        let (h, p) = split_server(s.as_ref().and_then(|p| p.server.as_deref()).unwrap_or(""));
+        host.set(h);
+        port.set(p);
+        bypass.set(s.and_then(|p| p.bypass).unwrap_or_else(|| "localhost, 127.0.0.1".into()));
+        error.set(None);
+    };
+    let save = move |_| {
+        if !enabled() {
+            error.set(None);
+            ui.run(Action::ClearProxy);
+            return;
+        }
+        match validate_proxy(&host(), &port(), &bypass()) {
+            Ok(cfg) => {
+                error.set(None);
+                ui.run(Action::SetProxy(cfg));
+            }
+            Err(e) => error.set(Some(e)),
+        }
+    };
+    let note = if cfg!(windows) {
+        ts(
+            "Sets the user proxy and WinHTTP. Open browsers pick it up after a restart.",
+            "Kullanıcı proxy'si ve WinHTTP ayarlanır. Açık tarayıcılar yeniden başlatınca alır.",
+        )
+    } else if cfg!(target_os = "macos") {
+        ts("Sets the web and secure web proxy on all active network services.", "Tüm etkin ağ servislerinde web ve güvenli web proxy'si ayarlanır.")
+    } else {
+        ts(
+            "Sets the GNOME proxy and /etc/profile.d variables. New terminals use it.",
+            "GNOME proxy'si ve /etc/profile.d değişkenleri ayarlanır. Yeni terminaller kullanır.",
+        )
+    };
+    let err = error();
+    rsx! {
+        Head {
+            title: "Proxy".to_string(),
+            sub: ts("Route web traffic through a proxy server.", "Web trafiğini bir proxy sunucusu üzerinden yönlendirin.").to_string(),
+        }
+        div { class: "content",
+            div { class: "group",
+                div { class: "row click", onclick: move |_| enabled.set(!enabled()),
+                    div { class: "grow",
+                        div { class: "lbl", {ts("Use a proxy server", "Proxy sunucusu kullan")} }
+                        div { class: "sub", {ts("Send web traffic through another computer. Most home networks don't need this.", "Web trafiğini başka bir bilgisayar üzerinden gönderir. Çoğu ev ağında gerekmez.")} }
+                    }
+                    button { class: if enabled() { "switch on" } else { "switch" }, role: "switch", span { class: "knob" } }
+                }
+            }
+            div { class: if enabled() { "formcard" } else { "formcard dim" },
+                div { class: "cols",
+                    div { class: if err.is_some_and(|e| e.0 == 0) { "field err" } else { "field" },
+                        span { class: "l", {ts("Server", "Sunucu")} }
+                        input { r#type: "text", value: "{host}", placeholder: "proxy.example.com", oninput: move |e| host.set(e.value()) }
+                        if let Some((0, m)) = err { span { class: "e", "{m}" } }
+                    }
+                    div { class: if err.is_some_and(|e| e.0 == 1) { "field err" } else { "field" }, style: "flex:none;width:150px",
+                        span { class: "l", "Port" }
+                        input { r#type: "text", value: "{port}", placeholder: "8080", oninput: move |e| port.set(e.value()) }
+                        if let Some((1, m)) = err { span { class: "e", "{m}" } }
+                    }
+                }
+                div { class: "field",
+                    span { class: "l", {ts("Don't use the proxy for", "Proxy kullanılmayacak adresler")} }
+                    input { r#type: "text", value: "{bypass}", oninput: move |e| bypass.set(e.value()) }
+                    span { class: "h", {ts("Separate addresses with commas. * matches anything.", "Adresleri virgülle ayırın. * her şeyle eşleşir.")} }
+                }
+            }
+            div { class: "actions",
+                span { class: "grow", "{note}" }
+                button { class: "btn ghost", onclick: reset, {ts("Cancel", "Vazgeç")} }
+                button { class: btn("btn pri", busy), onclick: save, {ts("Save", "Kaydet")} }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ Profiles
+
+#[component]
+fn Profiles() -> Element {
+    let ui = use_ui();
+    let busy = ui.is_busy();
+    let backup = ui.backup.read().clone();
+    rsx! {
+        Head {
+            title: Page::Profiles.title().to_string(),
+            sub: ts("Your original settings and saved network setups.", "Orijinal ayarlarınız ve kayıtlı ağ düzenleriniz.").to_string(),
+        }
+        div { class: "content",
+            div {
+                div { class: "cap", {ts("Original settings", "Orijinal ayarlar")} }
+                div { class: "group",
+                    match backup {
+                        Some(b) => rsx! {
+                            div { class: "row",
+                                div { class: "grow",
+                                    div { class: "lbl", {ts("Restore what you had before Asbrun", "Asbrun'dan önceki ayarlara dön")} }
+                                    div { class: "sub", {t!("Saved {} · {}", "{} kaydedildi · {}", b.created, b.summary())} }
+                                }
+                                button { class: btn("btn", busy), onclick: move |_| ui.run(Action::RestoreBackup), {ts("Restore", "Geri yükle")} }
+                            }
+                            div { class: "row",
+                                div { class: "grow",
+                                    div { class: "lbl", style: "color:var(--muted)", {ts("Forget the saved settings", "Kayıtlı ayarları unut")} }
+                                    div { class: "sub", {ts("Keeps your current settings.", "Mevcut ayarlarınız korunur.")} }
+                                }
+                                button {
+                                    class: btn("btn ghost", busy),
+                                    onclick: move |_| {
+                                        asbrun::backup::discard();
+                                        ui.refresh_current();
+                                        ui.notify(true, ts("Saved settings forgotten.", "Kayıtlı ayarlar unutuldu.").into());
+                                    },
+                                    {ts("Forget", "Unut")}
+                                }
+                            }
+                        },
+                        None => rsx! {
+                            div { class: "row",
+                                div { class: "grow",
+                                    div { class: "lbl", {ts("Nothing saved yet", "Henüz kayıt yok")} }
+                                    div { class: "sub", {ts("Before its first DNS or proxy change, Asbrun saves your current settings here so you can always go back.", "Asbrun, ilk DNS veya proxy değişikliğinden önce mevcut ayarlarınızı burada saklar; böylece her zaman geri dönebilirsiniz.")} }
+                                }
+                            }
+                        },
+                    }
+                }
+            }
+            div {
+                div { class: "cap", {ts("Network profiles", "Ağ profilleri")} }
+                div { class: "group",
+                    div { class: "row",
+                        div { class: "grow",
+                            div { class: "lbl", {ts("Saved setups", "Kayıtlı düzenler")} }
+                            div { class: "sub", {ts("Switch DNS, proxy and addresses together, e.g. Home and Office.", "DNS, proxy ve adresleri birlikte değiştirin; ör. Ev ve Ofis.")} }
+                        }
+                        span { class: "tag", {ts("Planned", "Planlandı")} }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ Activity
+
+#[component]
+fn Activity() -> Element {
+    let ui = use_ui();
+    let p = ui.pal();
+    let mut open = use_signal(|| None::<usize>);
+    let log = ui.log.read().clone();
+    let all = log
+        .iter()
+        .map(|e| format!("[{}] {} — {}\n{}", e.time, if e.ok { "OK" } else { "FAILED" }, e.title, e.detail))
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    let empty = log.is_empty();
+    let mut entries = ui.log;
+    rsx! {
+        Head {
+            title: Page::Activity.title().to_string(),
+            sub: ts("What Asbrun ran in this session, with the output.", "Asbrun'un bu oturumda çalıştırdıkları ve çıktıları.").to_string(),
+            button { class: btn("btn", empty), onclick: move |_| ui.copy(all.clone()),
+                Icon { name: "copy", color: p.text.to_string(), size: 15, weight: 2.0 }
+                {ts("Copy", "Kopyala")}
+            }
+            button { class: btn("btn ghost", empty), onclick: move |_| { entries.write().clear(); open.set(None); }, {ts("Clear", "Temizle")} }
+        }
+        div { class: "content",
+            if empty {
+                div { class: "empty",
+                    Icon { name: "clock", color: p.faint.to_string(), size: 30 }
+                    div { class: "t", {ts("Nothing yet", "Henüz bir şey yok")} }
+                    div { {ts("Repairs, changes and scans show up here.", "Onarımlar, değişiklikler ve taramalar burada görünür.")} }
+                }
+            } else {
+                div { class: "group",
+                    for (i, e) in log.iter().enumerate().rev() {
+                        div { key: "{i}",
+                            div { class: "row click", onclick: move |_| open.set(if open() == Some(i) { None } else { Some(i) }),
+                                span { class: if e.ok { "mark ok" } else { "mark bad" },
+                                    if e.ok {
+                                        Icon { name: "check", color: p.text.to_string(), size: 12, weight: 3.0 }
+                                    } else {
+                                        "!"
+                                    }
+                                }
+                                span { class: "lbl grow", style: "font-weight:600", "{e.title}" }
+                                span { class: "note", "{e.time}" }
+                                Icon { name: chevron(open() == Some(i)), color: p.faint.to_string(), size: 16 }
+                            }
+                            if open() == Some(i) {
+                                div { style: "padding:0 16px 14px 52px",
+                                    pre { class: "out mono", "{e.detail}" }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            p { class: "note", {ts("Kept only while Asbrun is open. Nothing is written to disk.", "Yalnızca Asbrun açıkken tutulur. Diske hiçbir şey yazılmaz.")} }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ Settings
+
+#[component]
+fn Settings() -> Element {
+    let ui = use_ui();
+    let ctl = use_context::<crate::shell::WindowCtl>();
+    let theme = (ui.theme)();
+    let lang = (ui.lang)();
+    // Screenshots show a generic path instead of the real user profile.
+    let folder = if crate::app::screenshot_mode() {
+        r"C:\Users\you\AppData\Roaming\asbrun".to_string()
+    } else {
+        asbrun::settings::config_dir().map(|d| d.display().to_string()).unwrap_or_else(|| "—".into())
+    };
+    let copy_folder = folder.clone();
+    let themes = vec![ts("System", "Sistem").to_string(), ts("Light", "Açık").to_string(), ts("Dark", "Koyu").to_string()];
+    let theme_on = ThemeChoice::ALL.iter().position(|t| *t == theme).unwrap_or(0);
+    let langs: Vec<String> = Lang::ALL.iter().map(|l| l.native_name().to_string()).collect();
+    let lang_on = Lang::ALL.iter().position(|l| *l == lang).unwrap_or(0);
+    let system = if cfg!(windows) { "Windows" } else { asbrun::os_name() };
+    rsx! {
+        Head {
+            title: Page::Settings.title().to_string(),
+            sub: ts("Appearance and language are saved on this computer.", "Görünüm ve dil tercihleri bu bilgisayarda saklanır.").to_string(),
+        }
+        div { class: "content",
+            div {
+                div { class: "cap", {ts("Appearance", "Görünüm")} }
+                div { class: "group",
+                    div { class: "row",
+                        div { class: "grow",
+                            div { class: "lbl", {ts("Theme", "Tema")} }
+                            div { class: "sub", {t!("System follows {system}'s light or dark setting.", "Sistem, {system} açık/koyu ayarını izler.")} }
+                        }
+                        Seg { items: themes, on: theme_on, onpick: move |i: usize| ui.set_theme(ThemeChoice::ALL[i], ctl.system_dark()) }
+                    }
+                    div { class: "row",
+                        div { class: "grow",
+                            div { class: "lbl", {ts("Language", "Dil")} }
+                            div { class: "sub", {ts("On the command line: --lang en|tr", "Komut satırında: --lang en|tr")} }
+                        }
+                        Seg { items: langs, on: lang_on, onpick: move |i: usize| ui.set_lang(Lang::ALL[i]) }
+                    }
+                }
+            }
+            div {
+                div { class: "cap", {ts("Data", "Veriler")} }
+                div { class: "group",
+                    div { class: "row",
+                        div { class: "grow",
+                            div { class: "lbl", {ts("Settings folder", "Ayar klasörü")} }
+                            div { class: "sub mono", "{folder}" }
+                        }
+                        button { class: "btn", onclick: move |_| ui.copy(copy_folder.clone()), {ts("Copy path", "Yolu kopyala")} }
+                    }
+                    div { class: "row",
+                        div { class: "grow",
+                            div { class: "lbl", {ts("Original network settings", "Orijinal ağ ayarları")} }
+                            div { class: "sub", {ts("Restore or forget them under Configure › Profiles.", "Yapılandırma › Profiller'den geri yükleyin veya unutun.")} }
+                        }
+                        button { class: "btn", onclick: move |_| ui.go(Page::Profiles), {ts("Open", "Aç")} }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ About
+
+#[component]
+fn About() -> Element {
+    let ui = use_ui();
+    let p = ui.pal();
+    let mut query = use_signal(String::new);
+    let comps = asbrun::third_party::components();
+    let q = query();
+    let shown: Vec<_> = comps.iter().filter(|c| q.trim().is_empty() || c.matches(q.trim())).collect();
+    let list = comps.iter().map(|c| format!("{} {} — {}", c.name, c.version, c.license)).collect::<Vec<_>>().join("\n");
+    let total = comps.len();
+    let version = env!("CARGO_PKG_VERSION");
+    let links: [(&str, &'static str); 3] = [
+        (ts("Source", "Kaynak kodu"), asbrun::third_party::REPOSITORY_URL),
+        (ts("Privacy", "Gizlilik"), asbrun::third_party::PRIVACY_URL),
+        (ts("Support", "Destek ol"), asbrun::DONATE_URL),
+    ];
+    rsx! {
+        Head {
+            title: Page::About.title().to_string(),
+            sub: ts("Version, privacy and licenses.", "Sürüm, gizlilik ve lisanslar.").to_string(),
+        }
+        div { class: "content",
+            div { style: "display:flex;align-items:center;gap:16px",
+                Logo { size: 52, ink: p.text.to_string(), paper: p.panel.to_string() }
+                div { style: "flex:1",
+                    div { style: "font-size:18px;font-weight:600", "Asbrun {version}" }
+                    div { class: "val", {t!("Network Management Utility · MIT License · {}", "Ağ yönetim aracı · MIT Lisansı · {}", asbrun::os_name())} }
+                }
+                for (label, url) in links {
+                    a { key: "{url}", style: "display:flex;align-items:center;gap:4px;font-size:13px", onclick: move |_| ui.open(url),
+                        "{label}"
+                        Icon { name: "ext", color: p.text.to_string(), size: 12, weight: 2.0 }
+                    }
+                }
+            }
+            p { class: "note", style: "font-size:13.5px;color:var(--muted)",
+                {ts(
+                    "No account, no telemetry, no analytics. Asbrun only changes your network settings when you ask it to, and opens links only when you click them.",
+                    "Hesap yok, telemetri yok, analiz yok. Asbrun ağ ayarlarınızı yalnızca siz istediğinizde değiştirir, bağlantıları yalnızca siz tıkladığınızda açar.",
+                )}
+            }
+            div {
+                div { class: "caprow",
+                    span { class: "cap", {t!("Open source components · {total}", "Açık kaynak bileşenler · {total}")} }
+                    div { class: "search",
+                        input { r#type: "text", value: "{query}", placeholder: ts("Filter", "Filtrele"), oninput: move |e| query.set(e.value()) }
+                    }
+                    button { class: "btn sm", onclick: move |_| ui.copy(list.clone()),
+                        Icon { name: "copy", color: p.text.to_string(), size: 14, weight: 2.0 }
+                        {ts("Copy list", "Listeyi kopyala")}
+                    }
+                }
+                div { class: "group", style: "padding:4px 16px",
+                    for (i, c) in shown.iter().enumerate() {
+                        div { key: "{c.name}{c.version}", style: if i == 0 { "display:flex;gap:12px;padding:5px 0;font-size:13px" } else { "display:flex;gap:12px;padding:5px 0;font-size:13px;border-top:1px solid var(--line)" },
+                            span { style: "flex:1", "{c.name} " span { style: "color:var(--faint)", "{c.version}" } }
+                            span { class: "val", "{c.license}" }
+                        }
+                    }
+                    if shown.is_empty() {
+                        div { class: "val", style: "padding:8px 0", {ts("No match.", "Eşleşme yok.")} }
+                    }
+                }
+                p { class: "note", style: "margin:10px 4px 0",
+                    {ts(
+                        "Each component keeps its own license. The full license texts ship in THIRD_PARTY_NOTICES.txt with every download and are in the source repository.",
+                        "Her bileşen kendi lisansıyla gelir. Lisans metinlerinin tamamı her indirmede THIRD_PARTY_NOTICES.txt dosyasında ve kaynak deposunda yer alır.",
+                    )}
+                }
+            }
+        }
+    }
+}

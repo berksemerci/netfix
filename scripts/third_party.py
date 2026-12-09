@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Third-party license inventory for NetFix.
+"""Third-party license inventory for Asbrun.
 
-Computes the Rust crates that are actually linked into the NetFix binaries on
+Computes the Rust crates that are actually linked into the Asbrun binaries on
 Windows, macOS and Linux (normal dependencies only: no build-, dev- or
 proc-macro crates), adds the components from ``third_party/manual.json``
 (Rust standard library, compiler-builtins, fonts: facts cargo cannot see),
@@ -11,7 +11,7 @@ collects their license texts and copyright notices and writes
     python scripts/third_party.py                 # regenerate third_party/notices.json
     python scripts/third_party.py --check         # CI: fail if stale or anything is unresolved
     python scripts/third_party.py --text linux THIRD_PARTY_NOTICES.txt
-    python scripts/third_party.py --sbom linux netfix-linux.spdx.json
+    python scripts/third_party.py --sbom linux asbrun-linux.spdx.json
 
 Exit status: 0 = up to date and nothing to review; 1 = policy violation, stale
 file or MANUAL REVIEW REQUIRED items (all listed at the end of the output).
@@ -22,7 +22,7 @@ License policy
   be on ALLOWED, or the component needs an EXCEPTIONS entry for that exact
   crate + version + expression that names each such id either as an unused
   alternative (``unused``, e.g. the GPL side of ``Apache-2.0 OR GPL-2.0-only``)
-  or as a reviewed license NetFix relies on (``accepted``). Copyleft ids can
+  or as a reviewed license Asbrun relies on (``accepted``). Copyleft ids can
   never be relied on; LicenseRef-* always needs review.
 * ``used_under`` is chosen deterministically: the alternative needing the
   fewest licenses, then MIT, then Apache-2.0, then the ALLOWED order. An
@@ -54,7 +54,7 @@ Schema 2 of third_party/notices.json
      "components": [{
         "name", "version",
         "license":    original SPDX expression, verbatim,
-        "used_under": SPDX expression of the licenses NetFix relies on,
+        "used_under": SPDX expression of the licenses Asbrun relies on,
         "url", "platforms": subset of ["windows", "macos", "linux"],
         "linkage":    one of LINKAGES,
         "copyright":  [verbatim copyright lines],
@@ -89,7 +89,7 @@ NOTICES = ROOT / "third_party" / "notices.json"
 MANUAL = ROOT / "third_party" / "manual.json"
 SPDX_DIR = ROOT / "licenses"
 REFERENCE_DIR = Path(__file__).resolve().parent / "licensing" / "reference"
-ROOT_PACKAGE = "netfix"
+ROOT_PACKAGE = "asbrun"
 REPOSITORY_URL = "https://github.com/berksemerci/netfix"
 CRATES_IO = "registry+https://github.com/rust-lang/crates.io-index"
 SCHEMA = 2
@@ -112,13 +112,25 @@ LINKAGES = {
 # ---------------------------------------------------------------- license policy
 # Licenses a component may be used under without further review, in order of
 # preference after MIT and Apache-2.0 (the order decides between alternatives).
-# No weak or strong copyleft.
+# No strong copyleft. MPL-2.0 is the one weak (file-level) copyleft license
+# allowed, last in the order so any permissive alternative wins: it covers the
+# Stylo CSS engine of the GUI, which is linked unmodified; MPL-2.0 then only
+# requires that its source stays available (crates.io, linked per component)
+# and that its license text is shipped. It does not extend to Asbrun's code.
 ALLOWED: Tuple[str, ...] = (
     "MIT", "Apache-2.0", "BSD-3-Clause", "BSD-2-Clause", "ISC", "Zlib", "0BSD",
-    "BSL-1.0", "Unicode-3.0", "CC0-1.0", "OFL-1.1",
+    "BSL-1.0", "Unicode-3.0", "CC0-1.0", "OFL-1.1", "MPL-2.0",
 )
 # License exceptions that may follow WITH on an allowed license.
 ALLOWED_EXCEPTIONS: Tuple[str, ...] = ("LLVM-exception",)
+
+# Crates used from vendor/ through [patch.crates-io] (see vendor/README.md),
+# keyed by name and version: the SHA-256 of the crates.io .crate the copy was
+# made from. They are inventoried like that crate; vendor/README.md records
+# what differs.
+VENDORED: Dict[Tuple[str, str], str] = {
+    ("blitz-shell", "0.2.3"): "61ecda230035f39b13383f08e0cfc7159c92d194650ac8d57871a207ea0e52b7",
+}
 
 NATIVE_BUILD_DEPS = {"cc", "cmake", "bindgen", "pkg-config", "vcpkg", "nasm-rs", "autotools",
                      "cxx-build", "system-deps", "metal-build", "shaderc"}
@@ -238,7 +250,9 @@ def cargo_packages(fetch: bool) -> List[dict]:
                 else:
                     pkg["_features"] = sorted(pkg["_features"])
                     pkg["_platforms"] = {platform}
-                pkg["_checksum"] = checksums.get((pkg["name"], pkg["version"]), "")
+                key = (pkg["name"], pkg["version"])
+                vendored = Path(pkg["manifest_path"]).resolve().is_relative_to((ROOT / "vendor").resolve())
+                pkg["_checksum"] = checksums.get(key) or (VENDORED.get(key, "") if vendored else "")
                 by_id[pid] = pkg
     return sorted(by_id.values(), key=lambda p: (p["name"].lower(), p["version"]))
 
@@ -423,8 +437,8 @@ def apply_policy(name: str, version: str, expr_text: str, legacy: bool, label: s
         ok = False
     used_ids = set(spdx.license_ids(used_expr.tree))
     for ident in sorted(used_ids):
-        if spdx.is_copyleft(ident):
-            rep.errors.append(f"{label}: {ident} is copyleft and would apply to NetFix "
+        if forbidden(ident):
+            rep.errors.append(f"{label}: {ident} is copyleft and would apply to Asbrun "
                               f"(used_under {used_expr.text!r}); not allowed")
             ok = False
     for ident in flagged:
@@ -458,6 +472,11 @@ def apply_policy(name: str, version: str, expr_text: str, legacy: bool, label: s
     rep.exceptions.append(f"{exc.get('id')} {label}: {expr_text} -> used under "
                           f"{used_expr.text}. {exc.get('reason', '')}")
     return expr, used_expr.text, exc
+
+
+def forbidden(ident: str) -> bool:
+    """Copyleft that may not be relied on (MPL-2.0 is allowed, see ALLOWED)."""
+    return spdx.is_copyleft(ident) and ident not in ALLOWED
 
 
 def classify(ident: str) -> str:
@@ -712,7 +731,7 @@ def crate_component(pkg: dict, ctx: Context) -> Optional[dict]:
             for i in ident.ids:
                 if i in expr_ids:
                     covered.add(i)
-                elif spdx.is_copyleft(i) and not bundled:
+                elif forbidden(i) and not bundled:
                     rep.errors.append(
                         f"{label}: ships a {i} text ({lf.rel}) although its expression is "
                         f"{expr_text!r}; review what it covers and add a BUNDLED entry")
@@ -742,16 +761,16 @@ def crate_component(pkg: dict, ctx: Context) -> Optional[dict]:
     if bundled:
         add_bundled(bundled, crate_dir, label, entries, ctx)
         bundled_copyright = list(bundled.get("copyright", []))
-        # Licenses of the bundled material: NetFix relies on them too. Their
+        # Licenses of the bundled material: Asbrun relies on them too. Their
         # texts come with the entry ("texts"/"excerpts").
         extra_ids: List[str] = []
         for ident in bundled.get("additional", []):
             if ident not in ctx.ids.licenses:
                 rep.errors.append(f"{label}: BUNDLED {bundled.get('id')}: unknown SPDX id "
                                   f"{ident!r}")
-            elif spdx.is_copyleft(ident):
+            elif forbidden(ident):
                 rep.errors.append(f"{label}: BUNDLED {bundled.get('id')}: {ident} is copyleft "
-                                  "and would apply to NetFix; not allowed")
+                                  "and would apply to Asbrun; not allowed")
             elif ident not in used_under.split(" AND "):
                 extra_ids.append(ident)
             covered.add(ident)
@@ -759,7 +778,7 @@ def crate_component(pkg: dict, ctx: Context) -> Optional[dict]:
             used_under = " AND ".join([f"({used_under})" if " OR " in used_under else used_under]
                                       + extra_ids)
 
-    # Standard texts of the licenses NetFix relies on that the crate does not ship.
+    # Standard texts of the licenses Asbrun relies on that the crate does not ship.
     used_leaves = spdx.parse(used_under, ids=ctx.ids).leaves()
     for leaf in used_leaves:
         for ident in (leaf[1], leaf[3]):
@@ -1061,7 +1080,7 @@ def build(packages: List[dict], manual: dict, rustc: Optional[str], ctx: Context
 
 
 def merge_twin(crate: dict, manual: dict, ctx: Context) -> None:
-    """One component for a crate NetFix links that the Rust std also links (manual.json)."""
+    """One component for a crate Asbrun links that the Rust std also links (manual.json)."""
     label = f"{crate['name']} {crate['version']}"
     if crate["license"] != manual["license"]:
         ctx.report.errors.append(
@@ -1079,7 +1098,7 @@ def merge_twin(crate: dict, manual: dict, ctx: Context) -> None:
     extra = (f"Also linked into the binaries by the Rust standard library "
              f"(linkage {manual['linkage']}) on {', '.join(manual['platforms'])}.")
     if manual["used_under"] != crate["used_under"]:
-        extra += (f" manual.json records {manual['used_under']} for the std copy; NetFix "
+        extra += (f" manual.json records {manual['used_under']} for the std copy; Asbrun "
                   f"relies on {crate['used_under']} for both copies (an alternative of the same "
                   "expression; its text is included).")
     if manual.get("note"):
@@ -1140,7 +1159,7 @@ def notices_text(doc: dict, platform: str) -> str:
     app_license = texts.normalize_newlines(
         (ROOT / "LICENSE").read_text(encoding="utf-8")).rstrip()
     bar, thin = "=" * 78, "-" * 78
-    out = [f"NetFix {crate_version()} — {REPOSITORY_URL}\n{bar}\n\n{app_license}\n"]
+    out = [f"Asbrun {crate_version()} — {REPOSITORY_URL}\n{bar}\n\n{app_license}\n"]
     out.append(f"\n{bar}\nThird-party software ({len(comps)} components, {platform})\n{bar}\n")
     for c in comps:
         out.append(f"\n{c['name']} {c['version']} — {c['license']}\n")
