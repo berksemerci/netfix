@@ -192,7 +192,7 @@ packages:
 - **Windows** (`x86_64-pc-windows-msvc`):
   - the Universal C Runtime (UCRT);
   - the Visual C++ runtime (`vcruntime140.dll`);
-  - the Win32 system DLLs (`kernel32`, `user32`, `ws2_32`, `iphlpapi`, `wlanapi`, …).
+  - the Win32 system DLLs (`kernel32`, `user32`, `ws2_32`, `iphlpapi`, `wlanapi`, `dwmapi`, `dwrite`, `uiautomationcore`, …).
 - **Linux** (`x86_64-unknown-linux-gnu`): glibc (`libc`, `libm`, `libpthread`, `libdl`) and
   `libgcc_s` (stack unwinding).
 - **macOS:** `libSystem` (C library, math, threads), `libobjc` and the system frameworks.

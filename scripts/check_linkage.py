@@ -37,6 +37,9 @@ ALLOWED = {
         "ws2_32.dll", "userenv.dll", "comctl32.dll", "shcore.dll", "shlwapi.dll",
         "propsys.dll", "winmm.dll", "dbghelp.dll", "iphlpapi.dll", "secur32.dll",
         "crypt32.dll", "version.dll", "setupapi.dll", "powrprof.dll",
+        # UI Automation (accessibility, via accesskit_windows) and DirectWrite
+        # (system font lookup, via fontique): both part of Windows.
+        "uiautomationcore.dll", "dwrite.dll",
         # API sets, incl. the Universal CRT (part of Windows 10+).
         "api-ms-win-*.dll",
         # The Windows system C runtime (GNU builds only).

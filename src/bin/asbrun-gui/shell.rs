@@ -67,6 +67,7 @@ impl ApplicationHandler<BlitzShellEvent> for App {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if let Some(config) = self.pending.take() {
             let mut view = View::init(config, event_loop, &self.proxy);
+            round_corners(&view.window);
             let ctl = WindowCtl(view.window.clone());
             let id = view.window_id();
             let doc = view.downcast_doc_mut::<DioxusDocument>();
@@ -111,3 +112,30 @@ pub fn launch(root: fn() -> Element, attributes: WindowAttributes) {
     let mut app = App { pending: Some(config), inner: BlitzApplication::new(proxy.clone()), proxy };
     event_loop.run_app(&mut app).expect("event loop failed");
 }
+
+/// Windows 11: ask DWM for its rounded window corners (with the system border
+/// and shadow), which a window without a system frame does not get by itself.
+/// Windows 10 ignores the attribute. macOS gets its corners from the window
+/// style (see `attributes` in main.rs); X11 windows stay square.
+#[cfg(windows)]
+fn round_corners(window: &Window) {
+    use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    #[link(name = "dwmapi")]
+    extern "system" {
+        fn DwmSetWindowAttribute(hwnd: isize, attribute: u32, value: *const core::ffi::c_void, size: u32) -> i32;
+    }
+    const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;
+    const DWMWCP_ROUND: u32 = 2;
+    let Ok(handle) = window.window_handle() else { return };
+    if let RawWindowHandle::Win32(h) = handle.as_raw() {
+        let pref = DWMWCP_ROUND;
+        // SAFETY: a valid HWND of this process and a pointer to a u32 that
+        // outlives the call, with its size; failure only means square corners.
+        unsafe {
+            DwmSetWindowAttribute(h.hwnd.get(), DWMWA_WINDOW_CORNER_PREFERENCE, (&pref as *const u32).cast(), 4);
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn round_corners(_window: &Window) {}

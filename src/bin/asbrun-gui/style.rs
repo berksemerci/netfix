@@ -64,7 +64,7 @@ input { font-family: inherit; }
 /* segmented tabs */
 .seg { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--raise); border: 1px solid var(--line); flex: none; }
 .seg button { height: 28px; padding: 0 14px; border-radius: 7px; border: 1px solid transparent; background: transparent;
-  color: var(--muted); font-size: 13px; font-weight: 600; }
+  color: var(--muted); font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
 .seg button:hover { color: var(--text); }
 .seg button.on { background: var(--panel); color: var(--text); border-color: var(--line); }
 
@@ -174,14 +174,14 @@ pre.out { margin: 0; padding: 12px 14px; border-radius: 8px; background: var(--f
 
 /* window edges (resize) */
 .edge { position: absolute; z-index: 10; }
-.edge.n { top: 0; left: 6px; right: 6px; height: 4px; cursor: ns-resize; }
-.edge.s { bottom: 0; left: 6px; right: 6px; height: 5px; cursor: ns-resize; }
-.edge.w { left: 0; top: 6px; bottom: 6px; width: 5px; cursor: ew-resize; }
-.edge.e { right: 0; top: 6px; bottom: 6px; width: 5px; cursor: ew-resize; }
-.edge.nw { left: 0; top: 0; width: 8px; height: 8px; cursor: nwse-resize; }
-.edge.ne { right: 0; top: 0; width: 8px; height: 8px; cursor: nesw-resize; }
-.edge.sw { left: 0; bottom: 0; width: 8px; height: 8px; cursor: nesw-resize; }
-.edge.se { right: 0; bottom: 0; width: 10px; height: 10px; cursor: nwse-resize; }
+.edge.edge-n { top: 0; left: 6px; right: 6px; height: 4px; cursor: ns-resize; }
+.edge.edge-s { bottom: 0; left: 6px; right: 6px; height: 5px; cursor: ns-resize; }
+.edge.edge-w { left: 0; top: 6px; bottom: 6px; width: 5px; cursor: ew-resize; }
+.edge.edge-e { right: 0; top: 6px; bottom: 6px; width: 5px; cursor: ew-resize; }
+.edge.edge-nw { left: 0; top: 0; width: 8px; height: 8px; cursor: nwse-resize; }
+.edge.edge-ne { right: 0; top: 0; width: 8px; height: 8px; cursor: nesw-resize; }
+.edge.edge-sw { left: 0; bottom: 0; width: 8px; height: 8px; cursor: nesw-resize; }
+.edge.edge-se { right: 0; bottom: 0; width: 10px; height: 10px; cursor: nwse-resize; }
 
 /* locked screen */
 .locked { flex: 1; display: flex; align-items: center; justify-content: center; padding: 24px; }

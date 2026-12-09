@@ -637,14 +637,14 @@ fn ToastView() -> Element {
 fn Edges() -> Element {
     let ctl = use_context::<WindowCtl>();
     let edges = [
-        ("edge n", ResizeDirection::North),
-        ("edge s", ResizeDirection::South),
-        ("edge w", ResizeDirection::West),
-        ("edge e", ResizeDirection::East),
-        ("edge nw", ResizeDirection::NorthWest),
-        ("edge ne", ResizeDirection::NorthEast),
-        ("edge sw", ResizeDirection::SouthWest),
-        ("edge se", ResizeDirection::SouthEast),
+        ("edge edge-n", ResizeDirection::North),
+        ("edge edge-s", ResizeDirection::South),
+        ("edge edge-w", ResizeDirection::West),
+        ("edge edge-e", ResizeDirection::East),
+        ("edge edge-nw", ResizeDirection::NorthWest),
+        ("edge edge-ne", ResizeDirection::NorthEast),
+        ("edge edge-sw", ResizeDirection::SouthWest),
+        ("edge edge-se", ResizeDirection::SouthEast),
     ];
     if ctl.is_maximized() {
         return rsx! {};

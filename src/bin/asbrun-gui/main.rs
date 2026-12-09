@@ -49,6 +49,18 @@ fn attributes() -> WindowAttributes {
         .with_min_inner_size(LogicalSize::new(800.0, 500.0))
         .with_decorations(false)
         .with_window_icon(window_icon());
+    // macOS: keep the native window style for its rounded corners and shadow,
+    // but hide the system title bar and buttons; Asbrun draws its own.
+    #[cfg(target_os = "macos")]
+    let attrs = {
+        use winit::platform::macos::WindowAttributesExtMacOS;
+        attrs
+            .with_decorations(true)
+            .with_titlebar_transparent(true)
+            .with_title_hidden(true)
+            .with_fullsize_content_view(true)
+            .with_titlebar_buttons_hidden(true)
+    };
     // Debug builds only: keep the window on top for screenshots.
     if app::screenshot_mode() {
         attrs.with_window_level(winit::window::WindowLevel::AlwaysOnTop)
