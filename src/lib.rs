@@ -13,6 +13,7 @@ pub mod cmd;
 pub mod diagnose;
 pub mod dnsbench;
 pub mod elevate;
+pub mod hosts;
 pub mod platform;
 pub mod probe;
 pub mod settings;

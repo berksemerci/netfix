@@ -25,6 +25,7 @@ pub fn page(p: Page) -> Element {
         Page::Adapters => rsx! { Adapters {} },
         Page::Ping => rsx! { PingPage {} },
         Page::Bench => rsx! { Bench {} },
+        Page::Hosts => rsx! { HostsPage {} },
         Page::Dns => rsx! { Dns {} },
         Page::Proxy => rsx! { Proxy {} },
         Page::Profiles => rsx! { Profiles {} },
@@ -1030,6 +1031,244 @@ fn BenchResults(r: Vec<asbrun::dnsbench::Outcome>) -> Element {
             )}
         }
     }
+}
+
+// ------------------------------------------------------------------ Hosts file
+
+/// The hosts file as read: parsed, the text, and whether an original copy exists.
+#[derive(Clone, PartialEq)]
+struct HostsFile {
+    parsed: asbrun::hosts::Hosts,
+    text: String,
+    has_backup: bool,
+}
+
+#[component]
+fn HostsPage() -> Element {
+    use asbrun::hosts;
+    let ui = use_ui();
+    let p = ui.pal();
+    let mut tab = use_signal(|| 0usize);
+    let mut file = use_signal(|| None::<Result<HostsFile, String>>);
+    let mut work = use_signal(|| None::<hosts::Hosts>);
+    let mut changes = use_signal(|| 0usize);
+    let mut name = use_signal(String::new);
+    let mut ip = use_signal(|| "0.0.0.0".to_string());
+    let mut err = use_signal(|| None::<String>);
+    let mut filter = use_signal(String::new);
+    let mut confirm_restore = use_signal(|| false);
+    // (Re)read the file on open and after every save or restore.
+    use_effect(move || {
+        let _ = ui.hosts_rev.read();
+        spawn(async move {
+            let got = worker_read_hosts().await;
+            if let Ok(f) = &got {
+                work.set(Some(f.parsed.clone()));
+            }
+            changes.set(0);
+            file.set(Some(got));
+        });
+    });
+    let busy = ui.is_busy();
+    let demo = crate::app::screenshot_mode();
+    let path = hosts::path().display().to_string();
+    let state = file.read().clone();
+    let Some(state) = state else {
+        return rsx! {
+            HostsHead { tab: tab(), onpick: move |i| tab.set(i) }
+            div { class: "content", div { class: "empty", div { class: "t", {ts("Reading the hosts file…", "Hosts dosyası okunuyor…")} } } }
+        };
+    };
+    let f = match state {
+        Ok(f) => f,
+        Err(e) => {
+            return rsx! {
+                HostsHead { tab: tab(), onpick: move |i| tab.set(i) }
+                div { class: "content",
+                    div { class: "empty",
+                        div { class: "t", {ts("Couldn't read the hosts file", "Hosts dosyası okunamadı")} }
+                        div { class: "mono", style: "max-width:560px", "{e}" }
+                    }
+                }
+            };
+        }
+    };
+    let w = work.read().clone().unwrap_or_else(|| f.parsed.clone());
+    let dirty = changes() > 0 && w.render() != f.text;
+    let q = filter.read().trim().to_ascii_lowercase();
+    let entries: Vec<(usize, hosts::Entry)> = w
+        .entries()
+        .into_iter()
+        .filter(|(_, e)| q.is_empty() || e.ip.contains(&q) || e.names.iter().any(|n| n.to_ascii_lowercase().contains(&q)))
+        .map(|(i, e)| (i, e.clone()))
+        .collect();
+    let total = w.entries().len();
+    let base = f.parsed.clone();
+    let mut apply = move |op: &dyn Fn(&mut hosts::Hosts) -> anyhow::Result<()>| {
+        let Some(mut h) = work.peek().clone() else { return };
+        match op(&mut h) {
+            Ok(()) => {
+                work.set(Some(h));
+                *changes.write() += 1;
+                err.set(None);
+            }
+            Err(e) => err.set(Some(format!("{e:#}"))),
+        }
+    };
+    let add = move |_| {
+        let (n, a) = (name.peek().clone(), ip.peek().clone());
+        let Some(mut h) = work.peek().clone() else { return };
+        match h.add(&a, &n) {
+            Ok(()) => {
+                work.set(Some(h));
+                *changes.write() += 1;
+                err.set(None);
+                name.set(String::new());
+            }
+            Err(e) => err.set(Some(format!("{e:#}"))),
+        }
+    };
+    let save_text = w.render();
+    let shown = entries.len();
+    rsx! {
+        HostsHead { tab: tab(), onpick: move |i| tab.set(i) }
+        div { class: "content",
+            if tab() == 1 {
+                div { class: "note", "{path}" }
+                div { class: "group", style: "padding:12px 16px",
+                    pre { class: "mono", style: "margin:0;white-space:pre-wrap;user-select:text", "{f.text}" }
+                }
+            } else {
+                div { style: "display:flex;gap:8px;align-items:flex-start",
+                    div { class: if err().is_some() { "field err" } else { "field" }, style: "flex:1",
+                        input { r#type: "text", value: "{name}", placeholder: ts("Name, e.g. ads.example.com", "Ad, örn. ads.example.com"),
+                            oninput: move |e| name.set(e.value()) }
+                    }
+                    div { class: "field", style: "flex:none;width:170px",
+                        input { r#type: "text", value: "{ip}", oninput: move |e| ip.set(e.value()) }
+                    }
+                    button { class: btn("btn", busy || demo), style: "flex:none", onclick: add, {ts("Add", "Ekle")} }
+                }
+                if let Some(e) = err() {
+                    span { class: "note", style: "font-weight:600;color:var(--text)", "{e}" }
+                } else {
+                    span { class: "note",
+                        {ts(
+                            "0.0.0.0 blocks the name. Any other address sends the name there, e.g. a test server.",
+                            "0.0.0.0 adı engeller. Başka bir adres, adı oraya yönlendirir (örn. bir test sunucusu).",
+                        )}
+                    }
+                }
+                div { style: "display:flex;justify-content:space-between;align-items:center",
+                    div { class: "cap", style: "margin:0 0 0 4px", {t!("Entries · {total}", "Kayıtlar · {total}")} }
+                    if total > 6 {
+                        div { class: "search", style: "width:200px",
+                            input { r#type: "text", value: "{filter}", placeholder: ts("Filter", "Filtrele"), oninput: move |e| filter.set(e.value()) }
+                        }
+                    }
+                }
+                div { class: "group hostlist",
+                    if shown == 0 {
+                        div { class: "row", span { class: "val", {ts("No entries yet. Add one above.", "Henüz kayıt yok. Yukarıdan ekleyin.")} } }
+                    }
+                    for (i, e) in entries {
+                        div { key: "{i}", class: if !e.enabled && !e.is_system() { "row off" } else { "row" },
+                            if e.is_system() {
+                                span { class: "lock", title: ts("System entry", "Sistem kaydı"), "—" }
+                            } else {
+                                button { class: if e.enabled { "switch sm on" } else { "switch sm" }, role: "switch",
+                                    onclick: { let on = !e.enabled; move |_| apply(&move |h: &mut hosts::Hosts| h.set_enabled(i, on)) },
+                                    span { class: "knob" }
+                                }
+                            }
+                            span { class: "grow lbl", style: "white-space:nowrap;overflow:hidden;text-overflow:ellipsis", {e.names.join(" ")} }
+                            if e.is_system() {
+                                span { class: "val", {ts("System", "Sistem")} }
+                            } else if !e.enabled {
+                                span { class: "val", {ts("Off", "Kapalı")} }
+                            } else if e.is_block() {
+                                span { class: "tag", {ts("Blocked", "Engellendi")} }
+                            }
+                            span { class: "val mono", style: "width:150px;text-align:right", "{e.ip}" }
+                            if e.is_system() {
+                                span { style: "width:22px" }
+                            } else {
+                                button { class: "iconbtn", title: ts("Remove", "Kaldır"),
+                                    onclick: move |_| apply(&move |h: &mut hosts::Hosts| h.remove(i)),
+                                    Icon { name: "x", color: p.faint.to_string(), size: 14, weight: 2.0 }
+                                }
+                            }
+                        }
+                    }
+                }
+                if dirty {
+                    div { class: "band soft",
+                        div { class: "grow",
+                            div { class: "d", style: "margin:0;color:var(--text)",
+                                {t!(
+                                    "{} unsaved change(s). Saving writes the file and flushes the DNS cache.",
+                                    "{} kaydedilmemiş değişiklik. Kaydetmek dosyayı yazar ve DNS önbelleğini temizler.",
+                                    changes()
+                                )}
+                            }
+                        }
+                        button { class: "btn ghost", onclick: move |_| { work.set(Some(base.clone())); changes.set(0); err.set(None); }, {ts("Discard", "Vazgeç")} }
+                        button { class: btn("btn pri", busy), onclick: move |_| ui.save_hosts(save_text.clone(), false), {ts("Save", "Kaydet")} }
+                    }
+                }
+                if confirm_restore() {
+                    div { class: "band soft",
+                        div { class: "grow",
+                            div { class: "t", {ts("Restore the original hosts file?", "Özgün hosts dosyası geri yüklensin mi?")} }
+                            div { class: "d", {ts("The file goes back to how it was before Asbrun's first save. Later changes are lost.", "Dosya, Asbrun'un ilk kaydından önceki haline döner. Sonraki değişiklikler kaybolur.")} }
+                        }
+                        button { class: "btn ghost", onclick: move |_| confirm_restore.set(false), {ts("Cancel", "Vazgeç")} }
+                        button { class: btn("btn pri", busy), onclick: move |_| { confirm_restore.set(false); ui.save_hosts(String::new(), true); }, {ts("Restore", "Geri yükle")} }
+                    }
+                }
+                p { class: "note",
+                    if f.has_backup {
+                        {ts("The original file was copied before Asbrun's first save. ", "Özgün dosya, Asbrun'un ilk kaydından önce kopyalandı. ")}
+                        a { onclick: move |_| confirm_restore.set(true), {ts("Restore original", "Özgün dosyayı geri yükle")} }
+                        {ts(". ", ". ")}
+                    } else {
+                        {ts("The original file is copied before the first save. ", "Özgün dosya ilk kayıttan önce kopyalanır. ")}
+                    }
+                    {ts(
+                        "Comments and lines Asbrun doesn't recognise are kept as they are.",
+                        "Yorumlar ve Asbrun'un tanımadığı satırlar olduğu gibi korunur.",
+                    )}
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn HostsHead(tab: usize, onpick: EventHandler<usize>) -> Element {
+    rsx! {
+        Head {
+            title: ts("Hosts file", "Hosts dosyası").to_string(),
+            sub: ts("Edit the hosts file safely.", "Hosts dosyasını güvenle düzenleyin.").to_string(),
+            Seg { items: vec![ts("Entries", "Kayıtlar").to_string(), ts("File", "Dosya").to_string()], on: tab, onpick: move |i| onpick.call(i) }
+        }
+    }
+}
+
+async fn worker_read_hosts() -> Result<HostsFile, String> {
+    let demo = crate::app::screenshot_mode();
+    crate::worker::blocking(move || {
+        if demo {
+            let parsed = asbrun::hosts::demo();
+            let text = parsed.render();
+            return Ok(HostsFile { parsed, text, has_backup: true });
+        }
+        let path = asbrun::hosts::path();
+        let (parsed, text) = asbrun::hosts::load(&path).map_err(|e| format!("{e:#}"))?;
+        Ok(HostsFile { parsed, text, has_backup: asbrun::hosts::backup_path(&path).exists() })
+    })
+    .await
+    .and_then(|r| r)
 }
 
 // ------------------------------------------------------------------ Adapters

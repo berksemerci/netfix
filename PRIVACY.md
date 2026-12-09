@@ -50,6 +50,10 @@ to `network-backup.json` in the same folder, so you can restore them. It contain
 settings (interface names, DNS server addresses, proxy server and bypass list). It is deleted
 when you restore it or choose *Forget backup*.
 
+Before its first change to the **hosts file**, Asbrun copies it to `hosts.asbrun-original` next to
+it (`C:\Windows\System32\drivers\etc` on Windows, `/etc` on macOS and Linux), so you can restore it
+from the Hosts file page. Delete that file to remove it; Asbrun never sends it anywhere.
+
 Versions before 0.8.0 used a `netfix` folder in the same place; Asbrun moves it to the new folder on first start.
 
 Delete that folder to remove all of this. Asbrun writes no log files. The activity log in the app is kept
@@ -96,5 +100,7 @@ Questions or concerns: open an issue at <https://github.com/berksemerci/netfix/i
   tarayıcınızda açılır.
 - Yalnızca Ayarlar sayfasındaki dil ve tema tercihleri ile, ilk DNS/proxy değişikliğinden önce
   alınan orijinal ayar yedeği (`network-backup.json`) saklanır (yukarıdaki klasörler).
+- Hosts dosyasında ilk değişiklikten önce dosyanın bir kopyası yanına `hosts.asbrun-original` adıyla
+  kaydedilir; Hosts dosyası sayfasından geri yüklenebilir.
   Günlük dosyası yazılmaz.
 - Sorular için: <https://github.com/berksemerci/netfix/issues>

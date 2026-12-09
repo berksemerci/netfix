@@ -233,6 +233,8 @@ pub struct Ui {
     pub adapters_loading: Signal<bool>,
     pub adapters_at: Signal<Option<String>>,
     pub probe: Signal<ProbeState>,
+    /// Bumped after a hosts file save or restore, so the page reads it again.
+    pub hosts_rev: Signal<u64>,
     pub bench: Signal<BenchState>,
     bench_cancel: Signal<Option<std::sync::Arc<std::sync::atomic::AtomicBool>>>,
     probe_cancel: Signal<Option<std::sync::Arc<std::sync::atomic::AtomicBool>>>,
@@ -614,6 +616,39 @@ impl Ui {
         }
     }
 
+    /// Writes the hosts file (original copied first), then flushes the DNS
+    /// cache so the change takes effect.
+    pub fn save_hosts(mut self, content: String, restore: bool) {
+        if screenshot_mode() {
+            return;
+        }
+        let title = if restore { ts("Restore the original hosts file", "Özgün hosts dosyasını geri yükle") } else { ts("Save the hosts file", "Hosts dosyasını kaydet") };
+        if self.is_busy() {
+            return;
+        }
+        self.busy.set(Some(title.to_string()));
+        spawn(async move {
+            let result = worker::blocking(move || -> Result<String, String> {
+                let path = asbrun::hosts::path();
+                if restore {
+                    asbrun::hosts::restore_original(&path)
+                } else {
+                    asbrun::hosts::save(&path, &content)
+                }
+                .map_err(|e| format!("{e:#}"))?;
+                let flush = asbrun::platform::flush_dns().unwrap_or_else(|e| format!("{e:#}"));
+                Ok(format!("{}\n{flush}", path.display()))
+            })
+            .await
+            .and_then(|r| r);
+            self.busy.set(None);
+            let ok = result.is_ok();
+            self.push_log(title.to_string(), ok, result.unwrap_or_else(|e| e));
+            self.notify(ok, if ok { t!("{title}: done.", "{title} tamamlandı.") } else { t!("{title} failed.", "{title} başarısız oldu.") });
+            *self.hosts_rev.write() += 1;
+        });
+    }
+
     /// Stops the running ping or traceroute (results so far are kept).
     pub fn stop_probe(self) {
         if let Some(c) = self.probe_cancel.peek().as_ref() {
@@ -782,6 +817,7 @@ pub fn root() -> Element {
             adapters_loading: Signal::new(false),
             adapters_at: Signal::new(None),
             probe: Signal::new(ProbeState::default()),
+            hosts_rev: Signal::new(0),
             bench: Signal::new(BenchState::default()),
             bench_cancel: Signal::new(None),
             probe_cancel: Signal::new(None),

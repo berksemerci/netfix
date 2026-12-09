@@ -71,6 +71,8 @@ enum Cmd {
         /// Host name or IPv4 address
         target: String,
     },
+    /// List the entries of the hosts file (edit them in the app)
+    Hosts,
     /// List network adapters with their addresses, MAC, MTU, gateway and DNS
     Adapters {
         /// Also list disconnected and virtual adapters
@@ -102,7 +104,7 @@ impl Cmd {
             Cmd::ProxyClear => Action::ClearProxy,
             Cmd::Status => Action::Status,
             Cmd::Restore => Action::RestoreBackup,
-            Cmd::Wifi | Cmd::Adapters { .. } | Cmd::Ping { .. } | Cmd::Trace { .. } | Cmd::DnsBench | Cmd::Backup | Cmd::About | Cmd::Licenses => return None,
+            Cmd::Wifi | Cmd::Adapters { .. } | Cmd::Ping { .. } | Cmd::Trace { .. } | Cmd::DnsBench | Cmd::Hosts | Cmd::Backup | Cmd::About | Cmd::Licenses => return None,
         })
     }
 }
@@ -293,6 +295,13 @@ fn main() {
         Cmd::Ping { target, count } => return ping_command(&target, count as usize),
         Cmd::Trace { target } => return trace_command(&target),
         Cmd::DnsBench => return dns_bench_command(),
+        Cmd::Hosts => {
+            let path = asbrun::hosts::path();
+            match asbrun::hosts::load(&path) {
+                Ok((h, _)) => return print_out(&asbrun::hosts::report(&h, &path)),
+                Err(e) => fail(format!("{e:#}")),
+            }
+        }
         _ => {}
     }
 

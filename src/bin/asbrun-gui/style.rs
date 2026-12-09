@@ -111,6 +111,14 @@ input { font-family: inherit; }
 .hbar { height: 8px; border-radius: 4px; background: var(--bar); }
 .hbar.hi { background: var(--bar-hi); }
 .tag.line { background: transparent; border: 1px solid var(--line); }
+.switch.sm { width: 32px; height: 18px; }
+.switch.sm .knob { top: 3px; left: 3px; width: 12px; height: 12px; }
+.switch.sm.on .knob { left: 17px; }
+.hostlist .row { gap: 12px; min-height: 42px; }
+.hostlist .row.off .lbl, .hostlist .row.off .mono { opacity: .55; }
+.hostlist .lock { width: 32px; flex: none; text-align: center; color: var(--faint); }
+.iconbtn { width: 22px; height: 22px; flex: none; border: 0; background: transparent; border-radius: 6px; padding: 0; display: flex; align-items: center; justify-content: center; }
+.iconbtn:hover { background: var(--hover); }
 .copyable { display: flex; align-items: center; gap: 6px; cursor: default; }
 .copyable:hover { color: var(--text); }
 .mono { font-family: 'Cascadia Mono', Consolas, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 12.5px; }
