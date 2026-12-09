@@ -9,6 +9,7 @@ use crate::worker;
 use asbrun::backup::{self, NetworkBackup};
 use asbrun::diagnose::Check;
 use asbrun::settings::ThemeChoice;
+use asbrun::adapters::Adapter;
 use asbrun::wifi::WifiScan;
 use asbrun::{i18n, t, ts, Action, Lang};
 use crate::ui::*;
@@ -187,6 +188,10 @@ pub struct Ui {
     pub report_at: Signal<Option<String>>,
     pub wifi: Signal<WifiState>,
     pub wifi_at: Signal<Option<String>>,
+    /// Network adapters (Configure › Adapters); None until first read.
+    pub adapters: Signal<Option<Result<Vec<Adapter>, String>>>,
+    pub adapters_loading: Signal<bool>,
+    pub adapters_at: Signal<Option<String>>,
     toast_seq: Signal<u64>,
 }
 
@@ -383,6 +388,29 @@ impl Ui {
         });
     }
 
+    /// Reads the network adapters again (read-only; nothing is logged).
+    pub fn load_adapters(mut self) {
+        if *self.adapters_loading.peek() {
+            return;
+        }
+        self.adapters_loading.set(true);
+        spawn(async move {
+            let demo = screenshot_mode();
+            let got = worker::blocking(move || {
+                if demo {
+                    return Ok(asbrun::adapters::demo());
+                }
+                asbrun::adapters::read().map_err(|e| format!("{e:#}"))
+            })
+            .await
+            .and_then(|r| r)
+            .map_err(|e| clean(&e));
+            self.adapters.set(Some(got));
+            self.adapters_at.set(Some(now()));
+            self.adapters_loading.set(false);
+        });
+    }
+
     pub fn copy(self, text: String) {
         let ok = arboard::Clipboard::new().and_then(|mut c| c.set_text(text)).is_ok();
         self.notify(ok, if ok { ts("Copied.", "Kopyalandı.").into() } else { ts("Couldn't copy.", "Kopyalanamadı.").into() });
@@ -481,6 +509,9 @@ pub fn root() -> Element {
             report_at: Signal::new(None),
             wifi: Signal::new(WifiState::Idle),
             wifi_at: Signal::new(None),
+            adapters: Signal::new(None),
+            adapters_loading: Signal::new(false),
+            adapters_at: Signal::new(None),
             toast_seq: Signal::new(0),
         }
     });

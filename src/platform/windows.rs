@@ -1208,3 +1208,141 @@ mod tests {
         assert_eq!(resolve_interface(&d, &adapters).as_deref(), Some("Ethernet 2"));
     }
 }
+
+/// One PowerShell call that prints every adapter as compact JSON (no double
+/// quotes; see [`READ_SCRIPT`]). Read-only.
+const ADAPTER_INFO_SCRIPT: &str = r#"$ErrorActionPreference = 'SilentlyContinue'
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+$ips = @(Get-NetIPAddress)
+$routes = @(Get-NetRoute -DestinationPrefix '0.0.0.0/0','::/0' | Where-Object { $_.NextHop -ne '0.0.0.0' -and $_.NextHop -ne '::' })
+$dns = @(Get-DnsClientServerAddress -AddressFamily IPv4)
+$ifs = @(Get-NetIPInterface -AddressFamily IPv4)
+$cfg = @(Get-CimInstance Win32_NetworkAdapterConfiguration)
+$out = New-Object System.Collections.Generic.List[object]
+foreach ($a in @(Get-NetAdapter)) {
+  $i = [long]$a.ifIndex
+  $v4 = @($ips | Where-Object { $_.InterfaceIndex -eq $i -and $_.AddressFamily -eq 2 } | ForEach-Object { [string]$_.IPAddress + '/' + [string]$_.PrefixLength })
+  $v6 = @($ips | Where-Object { $_.InterfaceIndex -eq $i -and $_.AddressFamily -eq 23 } | ForEach-Object { ([string]$_.IPAddress).Split('%')[0] + '/' + [string]$_.PrefixLength })
+  $gw = @($routes | Where-Object InterfaceIndex -eq $i | Sort-Object AddressFamily | ForEach-Object { [string]$_.NextHop } | Select-Object -Unique)
+  $d = @($dns | Where-Object InterfaceIndex -eq $i | ForEach-Object { $_.ServerAddresses } | ForEach-Object { [string]$_ })
+  $f = $ifs | Where-Object InterfaceIndex -eq $i | Select-Object -First 1
+  $c = $cfg | Where-Object InterfaceIndex -eq $i | Select-Object -First 1
+  $dhcp = $null
+  if ($f) { $dhcp = ([string]$f.Dhcp -eq 'Enabled') }
+  $lease = $null
+  if ($c -and $c.DHCPEnabled -and $c.DHCPLeaseExpires) { $lease = $c.DHCPLeaseExpires.ToString('yyyy-MM-dd HH:mm') }
+  $out.Add([ordered]@{ name = [string]$a.Name; desc = [string]$a.InterfaceDescription; status = [string]$a.Status; virtual = [bool]$a.Virtual; medium = [string]$a.PhysicalMediaType; speed = [long]$a.Speed; mac = [string]$a.MacAddress; mtu = [long]$a.MtuSize; ipv4 = $v4; ipv6 = $v6; gateways = $gw; dhcp = $dhcp; lease = $lease; dns = $d })
+}
+ConvertTo-Json -InputObject $out.ToArray() -Depth 4 -Compress"#;
+
+#[derive(Debug, serde::Deserialize)]
+struct RawAdapter {
+    name: String,
+    #[serde(default)]
+    desc: Option<String>,
+    #[serde(default)]
+    status: Option<String>,
+    #[serde(default)]
+    r#virtual: Option<bool>,
+    #[serde(default)]
+    medium: Option<String>,
+    #[serde(default)]
+    speed: Option<i64>,
+    #[serde(default)]
+    mac: Option<String>,
+    #[serde(default)]
+    mtu: Option<i64>,
+    #[serde(default)]
+    ipv4: Option<OneOrMany<String>>,
+    #[serde(default)]
+    ipv6: Option<OneOrMany<String>>,
+    #[serde(default)]
+    gateways: Option<OneOrMany<String>>,
+    #[serde(default)]
+    dhcp: Option<bool>,
+    #[serde(default)]
+    lease: Option<String>,
+    #[serde(default)]
+    dns: Option<OneOrMany<String>>,
+}
+
+/// Turns the JSON printed by [`ADAPTER_INFO_SCRIPT`] into adapters (sorted).
+fn parse_adapter_info_json(json: &str) -> Result<Vec<crate::adapters::Adapter>> {
+    use crate::adapters::{self as ad, Kind};
+    let json = json.trim().trim_start_matches('\u{feff}');
+    if json.is_empty() {
+        return Ok(Vec::new());
+    }
+    let raw: OneOrMany<RawAdapter> = serde_json::from_str(json)?;
+    let list_of = |v: Option<OneOrMany<String>>| -> Vec<String> {
+        v.map(OneOrMany::into_vec).unwrap_or_default().into_iter().filter(|s| !s.trim().is_empty()).collect()
+    };
+    let mut list: Vec<ad::Adapter> = raw
+        .into_vec()
+        .into_iter()
+        .filter(|r| !r.name.trim().is_empty())
+        .map(|r| {
+            let medium = r.medium.unwrap_or_default().to_ascii_lowercase();
+            let ipv4 = list_of(r.ipv4)
+                .into_iter()
+                .filter(|ip| !ip.starts_with("169.254."))
+                .collect::<Vec<_>>();
+            ad::Adapter {
+                name: r.name.trim().to_string(),
+                description: r.desc.unwrap_or_default().trim().to_string(),
+                kind: if medium.contains("802.11") {
+                    Kind::Wifi
+                } else if medium.contains("802.3") {
+                    Kind::Ethernet
+                } else {
+                    Kind::Other
+                },
+                up: r.status.as_deref() == Some("Up"),
+                is_virtual: r.r#virtual.unwrap_or(false),
+                speed_bps: r.speed.filter(|s| *s > 0).map(|s| s as u64),
+                mac: r.mac.as_deref().and_then(ad::normalize_mac),
+                mtu: r.mtu.filter(|m| *m > 0 && *m < u32::MAX as i64).map(|m| m as u32),
+                dhcp: if ipv4.is_empty() { None } else { r.dhcp },
+                ipv4,
+                ipv6: list_of(r.ipv6),
+                gateways: list_of(r.gateways),
+                lease_ends: r.lease.filter(|l| !l.trim().is_empty()),
+                dns: list_of(r.dns),
+            }
+        })
+        .collect();
+    ad::sort(&mut list);
+    Ok(list)
+}
+
+/// Every network adapter with its addresses and settings (read-only).
+pub fn adapters() -> Result<Vec<crate::adapters::Adapter>> {
+    let out = run("powershell", &["-NoProfile", "-NonInteractive", "-Command", ADAPTER_INFO_SCRIPT])?;
+    parse_adapter_info_json(&out).map_err(|e| {
+        anyhow::anyhow!(t!("Could not read the network adapters: {e:#}", "Ağ bağdaştırıcıları okunamadı: {e:#}"))
+    })
+}
+
+#[cfg(test)]
+mod adapter_tests {
+    use super::parse_adapter_info_json;
+    use crate::adapters::Kind;
+
+    #[test]
+    fn parses_adapter_json() {
+        let json = r#"[{"name":"Wi-Fi","desc":"Intel Wi-Fi","status":"Disconnected","virtual":false,"medium":"Native 802.11","speed":0,"mac":"3C-A9-F4-12-7E-0B","mtu":1500,"ipv4":"169.254.3.4/16","ipv6":[],"gateways":[],"dhcp":true,"lease":null,"dns":[]},
+        {"name":"Ethernet","desc":"Realtek","status":"Up","virtual":false,"medium":"802.3","speed":1000000000,"mac":"D8-BB-C1-05-44-9E","mtu":1500,"ipv4":["192.168.1.31/24"],"ipv6":"fe80::1/64","gateways":["192.168.1.1"],"dhcp":true,"lease":"2026-12-10 21:10","dns":["8.8.8.8","8.8.4.4"]}]"#;
+        let a = parse_adapter_info_json(json).unwrap();
+        assert_eq!(a[0].name, "Ethernet");
+        assert!(a[0].in_use());
+        assert_eq!(a[0].kind, Kind::Ethernet);
+        assert_eq!(a[0].ipv6, vec!["fe80::1/64"]);
+        assert_eq!(a[0].mac.as_deref(), Some("D8:BB:C1:05:44:9E"));
+        assert_eq!(a[1].kind, Kind::Wifi);
+        assert!(a[1].ipv4.is_empty(), "APIPA addresses are dropped");
+        assert_eq!(a[1].dhcp, None);
+        assert_eq!(a[1].speed_bps, None);
+        let one = parse_adapter_info_json(r#"{"name":"X","status":"Up"}"#).unwrap();
+        assert_eq!(one.len(), 1);
+    }
+}

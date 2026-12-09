@@ -56,6 +56,12 @@ enum Cmd {
     Status,
     /// Scan nearby Wi-Fi networks and recommend the clearest channel
     Wifi,
+    /// List network adapters with their addresses, MAC, MTU, gateway and DNS
+    Adapters {
+        /// Also list disconnected and virtual adapters
+        #[arg(long)]
+        all: bool,
+    },
     /// Show the backup of your original DNS/proxy settings
     Backup,
     /// Restore the DNS/proxy settings you had before Asbrun changed them
@@ -81,7 +87,7 @@ impl Cmd {
             Cmd::ProxyClear => Action::ClearProxy,
             Cmd::Status => Action::Status,
             Cmd::Restore => Action::RestoreBackup,
-            Cmd::Wifi | Cmd::Backup | Cmd::About | Cmd::Licenses => return None,
+            Cmd::Wifi | Cmd::Adapters { .. } | Cmd::Backup | Cmd::About | Cmd::Licenses => return None,
         })
     }
 }
@@ -102,6 +108,31 @@ fn wifi_command() {
             println!("{}", asbrun::ts("No Wi-Fi adapter found on this device.", "Bu cihazda Wi-Fi bağdaştırıcısı bulunamadı."));
         }
         Err(e) => fail(format!("{e:#}")),
+    }
+}
+
+fn adapters_command(all: bool) {
+    let list = match asbrun::adapters::read() {
+        Ok(l) => l,
+        Err(e) => fail(format!("{e:#}")),
+    };
+    let shown: Vec<_> = list.iter().filter(|a| all || (a.up && !a.is_virtual)).collect();
+    if shown.is_empty() {
+        println!("{}", asbrun::ts("No connected network adapters.", "Bağlı ağ bağdaştırıcısı yok."));
+    }
+    let blocks: Vec<String> = shown.iter().map(|a| a.details()).collect();
+    print_out(&blocks.join("
+"));
+    let hidden = list.len() - shown.len();
+    if hidden > 0 {
+        println!(
+            "
+{}",
+            asbrun::t!(
+                "{hidden} disconnected or virtual adapter(s) hidden; show them with: asbrun adapters --all",
+                "{hidden} bağlı olmayan veya sanal bağdaştırıcı gizlendi; göstermek için: asbrun adapters --all"
+            )
+        );
     }
 }
 
@@ -183,6 +214,7 @@ fn main() {
     match cli.command {
         Cmd::About => return about_command(),
         Cmd::Licenses => return print_out(&third_party::notices_text()),
+        Cmd::Adapters { all } => return adapters_command(all),
         _ => {}
     }
 

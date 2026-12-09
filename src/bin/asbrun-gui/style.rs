@@ -80,6 +80,13 @@ input { font-family: inherit; }
 .lbl { font-size: 14px; }
 .sub { font-size: 12.5px; color: var(--muted); margin-top: 1px; }
 .val { font-size: 13px; color: var(--muted); }
+.adapters .adlist { flex: 1; }
+.adapters .addetail { flex: 1.5; }
+.adlist .row { cursor: default; }
+.adlist .row.sel, .adlist .row.sel:hover { background: var(--soft2); }
+.adlist .row.down { opacity: .6; }
+.copyable { display: flex; align-items: center; gap: 6px; cursor: default; }
+.copyable:hover { color: var(--text); }
 .mono { font-family: 'Cascadia Mono', Consolas, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 12.5px; }
 .note { margin: 0; font-size: 12.5px; color: var(--faint); }
 .cols { display: flex; gap: 14px; }

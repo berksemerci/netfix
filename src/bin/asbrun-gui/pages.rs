@@ -22,6 +22,7 @@ pub fn page(p: Page) -> Element {
         Page::Smart => rsx! { SmartRepair {} },
         Page::Report => rsx! { Report {} },
         Page::Wifi => rsx! { Wifi {} },
+        Page::Adapters => rsx! { Adapters {} },
         Page::Dns => rsx! { Dns {} },
         Page::Proxy => rsx! { Proxy {} },
         Page::Profiles => rsx! { Profiles {} },
@@ -628,6 +629,181 @@ fn bar(c: &ChannelScore, max: f32, you: Option<u16>, best: Option<u16>) -> Eleme
         div { key: "{c.channel}", class: "c",
             div { class: cls, style: "height:{h}%" }
             span { class: label, "{c.channel}" }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ Adapters
+
+#[component]
+fn Adapters() -> Element {
+    let ui = use_ui();
+    let p = ui.pal();
+    let mut picked = use_signal(|| None::<String>);
+    let mut show_virtual = use_signal(|| false);
+    use_hook(move || {
+        if ui.adapters.peek().is_none() {
+            ui.load_adapters();
+        }
+    });
+    let loading = *ui.adapters_loading.read();
+    let at = ui.adapters_at.read().clone();
+    let state = ui.adapters.read().clone();
+    rsx! {
+        Head {
+            title: ts("Adapters", "Bağdaştırıcılar").to_string(),
+            sub: ts("Everything about your network adapters.", "Ağ bağdaştırıcılarınızla ilgili her şey.").to_string(),
+            if let Some(at) = at {
+                span { class: "note", style: "margin-bottom:9px", {t!("Updated {at}", "Güncellendi {at}")} }
+            }
+            button { class: btn("btn", loading), onclick: move |_| ui.load_adapters(),
+                Icon { name: "refresh", color: p.text.to_string(), size: 15, weight: 2.0 }
+                {ts("Refresh", "Yenile")}
+            }
+        }
+        div { class: "content",
+            match state {
+                None => rsx! {
+                    div { class: "empty",
+                        div { class: "t", {ts("Reading network adapters…", "Ağ bağdaştırıcıları okunuyor…")} }
+                    }
+                },
+                Some(Err(e)) => rsx! {
+                    div { class: "empty",
+                        div { class: "t", {ts("Couldn't read the network adapters", "Ağ bağdaştırıcıları okunamadı")} }
+                        div { class: "mono", style: "max-width:560px", "{e}" }
+                    }
+                },
+                Some(Ok(list)) if list.is_empty() => rsx! {
+                    div { class: "empty",
+                        div { class: "t", {ts("No network adapters found", "Ağ bağdaştırıcısı bulunamadı")} }
+                    }
+                },
+                Some(Ok(list)) => {
+                    let virtual_count = list.iter().filter(|a| a.is_virtual).count();
+                    let shown: Vec<asbrun::adapters::Adapter> =
+                        list.iter().filter(|a| show_virtual() || !a.is_virtual).cloned().collect();
+                    let sel_name = picked()
+                        .filter(|n| shown.iter().any(|a| &a.name == n))
+                        .or_else(|| shown.first().map(|a| a.name.clone()));
+                    let sel = shown.iter().find(|a| Some(&a.name) == sel_name.as_ref()).cloned();
+                    rsx! {
+                        div { class: "cols adapters",
+                            div { class: "adlist",
+                                div { class: "group",
+                                    for a in shown.iter().cloned() {
+                                        div {
+                                            key: "{a.name}",
+                                            class: if Some(&a.name) == sel_name.as_ref() { "row click sel" } else if a.up { "row click" } else { "row click down" },
+                                            onclick: { let n = a.name.clone(); move |_| picked.set(Some(n.clone())) },
+                                            div { class: "grow",
+                                                div { class: "lbl", style: "white-space:nowrap;overflow:hidden;text-overflow:ellipsis", "{a.name}" }
+                                                div { class: "sub", style: "white-space:nowrap;overflow:hidden;text-overflow:ellipsis", {adapter_line(&a)} }
+                                            }
+                                            if a.in_use() {
+                                                span { class: "tag", {ts("In use", "Kullanımda")} }
+                                            } else if a.up {
+                                                span { class: "val", {ts("Up", "Açık")} }
+                                            } else {
+                                                span { class: "val", {ts("Down", "Kapalı")} }
+                                            }
+                                        }
+                                    }
+                                }
+                                if virtual_count > 0 {
+                                    a { class: "note", style: "display:block;margin:10px 4px 0",
+                                        onclick: move |_| show_virtual.set(!show_virtual()),
+                                        if show_virtual() {
+                                            {ts("Hide virtual adapters", "Sanal bağdaştırıcıları gizle")}
+                                        } else {
+                                            {t!("Show virtual adapters ({virtual_count})", "Sanal bağdaştırıcıları göster ({virtual_count})")}
+                                        }
+                                    }
+                                }
+                            }
+                            div { class: "addetail",
+                                if let Some(a) = sel { AdapterDetail { a } }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// "Wi-Fi · 192.168.1.24" / "Not connected" (the device name is in the details).
+fn adapter_line(a: &asbrun::adapters::Adapter) -> String {
+    let kind = asbrun::adapters::kind_name(a.kind, a.is_virtual);
+    match (a.up, a.ipv4.first()) {
+        (true, Some(ip)) => format!("{kind} · {}", ip.split('/').next().unwrap_or(ip)),
+        (true, None) => kind.to_string(),
+        (false, _) => ts("Not connected", "Bağlı değil").to_string(),
+    }
+}
+
+#[component]
+fn AdapterDetail(a: asbrun::adapters::Adapter) -> Element {
+    let ui = use_ui();
+    let p = ui.pal();
+    let dash = "—".to_string();
+    let join = |v: &[String]| if v.is_empty() { dash.clone() } else { v.join(", ") };
+    let kind = asbrun::adapters::kind_name(a.kind, a.is_virtual);
+    let mac = a.mac.clone();
+    let ipv4 = a.ipv4.clone();
+    let details = a.details();
+    let copy_row = |value: Option<String>| -> Element {
+        match value {
+            Some(v) => rsx! {
+                span { class: "val mono copyable", title: ts("Copy", "Kopyala"),
+                    onclick: { let v = v.clone(); move |_| ui.copy(v.clone()) },
+                    "{v}"
+                    Icon { name: "copy", color: p.faint.to_string(), size: 13 }
+                }
+            },
+            None => rsx! { span { class: "val", "—" } },
+        }
+    };
+    rsx! {
+        div { class: "cap", {ts("Connection", "Bağlantı")} }
+        div { class: "group",
+            div { class: "row", span { class: "grow lbl", {ts("Status", "Durum")} } span { class: "val", {a.status_text()} } }
+            div { class: "row", span { class: "grow lbl", {ts("Type", "Tür")} } span { class: "val", "{kind}" } }
+            if !a.description.is_empty() {
+                div { class: "row", span { class: "grow lbl", {ts("Device", "Aygıt")} } span { class: "val", style: "text-align:right", "{a.description}" } }
+            }
+            div { class: "row", span { class: "grow lbl", {ts("MAC address", "MAC adresi")} } {copy_row(mac)} }
+            div { class: "row", span { class: "grow lbl", "MTU" } span { class: "val", {a.mtu.map(|m| m.to_string()).unwrap_or(dash.clone())} } }
+        }
+        div { class: "cap", style: "margin-top:14px", "IPv4" }
+        div { class: "group",
+            div { class: "row", span { class: "grow lbl", {ts("Address", "Adres")} }
+                {copy_row((!ipv4.is_empty()).then(|| ipv4.join(", ")))}
+            }
+            div { class: "row", span { class: "grow lbl", {ts("Gateway", "Ağ geçidi")} } span { class: "val mono", {join(&a.gateways)} } }
+            div { class: "row", span { class: "grow lbl", {ts("Assigned by", "Atayan")} } span { class: "val", {a.assigned_text()} } }
+            div { class: "row", span { class: "grow lbl", "DNS" } span { class: "val mono", {join(&a.dns)} } }
+        }
+        div { class: "cap", style: "margin-top:14px", "IPv6" }
+        div { class: "group",
+            if a.ipv6.is_empty() {
+                div { class: "row", span { class: "grow lbl", {ts("Addresses", "Adresler")} } span { class: "val", "—" } }
+            }
+            for (i, ip) in a.ipv6.iter().enumerate() {
+                div { key: "{i}", class: "row",
+                    span { class: "grow lbl", if i == 0 { {ts("Addresses", "Adresler")} } }
+                    span { class: "val mono", "{ip}" }
+                }
+            }
+        }
+        div { style: "display:flex;gap:8px;margin-top:14px",
+            button { class: "btn", onclick: move |_| ui.copy(details.clone()),
+                Icon { name: "copy", color: p.text.to_string(), size: 15, weight: 2.0 }
+                {ts("Copy details", "Ayrıntıları kopyala")}
+            }
+        }
+        p { class: "note", style: "margin-top:10px",
+            {ts("Read-only: this page doesn't change any setting.", "Salt okunur: bu sayfa hiçbir ayarı değiştirmez.")}
         }
     }
 }

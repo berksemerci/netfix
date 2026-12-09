@@ -158,6 +158,7 @@ $ sudo asbrun wifi
 | `asbrun proxy-clear` | Remove the system proxy |
 | `asbrun status` | Show the network status |
 | `asbrun wifi` | Scan Wi-Fi and recommend the clearest channel |
+| `asbrun adapters [--all]` | List network adapters: addresses, MAC, MTU, gateway, DNS (read-only, no admin rights needed) |
 | `asbrun backup` | Show the saved backup of your original DNS/proxy settings |
 | `asbrun restore` | Restore the DNS/proxy settings you had before Asbrun changed them |
 | `asbrun about` | Version, license and project links (no admin rights needed) |

@@ -13,6 +13,7 @@
 //! pub fn open_url(url: &str) -> anyhow::Result<()>;      // browser as the desktop user
 //! pub fn read_network_settings() -> anyhow::Result<(Vec<crate::backup::DnsBackup>, crate::backup::ProxyBackup)>;
 //! pub fn restore_network(b: &crate::backup::NetworkBackup) -> anyhow::Result<String>;
+//! pub fn adapters() -> anyhow::Result<Vec<crate::adapters::Adapter>>; // read-only, sorted
 //! ```
 //! Returned `String` is a human-readable log of what was done.
 

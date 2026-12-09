@@ -592,3 +592,39 @@ fn restore_service(n: &str, backup: &crate::backup::NetworkBackup) -> Vec<String
 
     errors
 }
+
+/// Every network adapter with its addresses (read-only): ifconfig for links
+/// and addresses, networksetup for names, route/scutil for gateways and DNS,
+/// `ipconfig getpacket` for DHCP.
+pub fn adapters() -> Result<Vec<crate::adapters::Adapter>> {
+    use crate::adapters as ad;
+    let mut list = ad::parse_ifconfig(&run("ifconfig", &[])?);
+    let ports = ad::parse_hardware_ports(&run("networksetup", &["-listallhardwareports"]).unwrap_or_default());
+    let mut routes: std::collections::BTreeMap<String, Vec<String>> = Default::default();
+    for args in [&["-n", "get", "default"][..], &["-n", "get", "-inet6", "default"][..]] {
+        if let Some((gw, dev)) = run("route", args).ok().as_deref().and_then(ad::parse_route_get) {
+            routes.entry(dev).or_default().push(gw);
+        }
+    }
+    let dns = ad::parse_scutil_dns(&run("scutil", &["--dns"]).unwrap_or_default());
+    for a in &mut list {
+        let dev = a.name.clone();
+        match ports.get(&dev) {
+            Some(port) => {
+                a.kind = ad::port_kind(port);
+                a.name = port.clone();
+            }
+            None => a.is_virtual = true,
+        }
+        a.gateways = routes.remove(&dev).unwrap_or_default();
+        a.dns = dns.get(&dev).cloned().unwrap_or_default();
+        if a.dns.is_empty() && a.in_use() {
+            a.dns = dns.get("").cloned().unwrap_or_default();
+        }
+        if !a.ipv4.is_empty() && !a.is_virtual {
+            a.dhcp = Some(run("ipconfig", &["getpacket", &dev]).is_ok_and(|o| !o.trim().is_empty()));
+        }
+    }
+    ad::sort(&mut list);
+    Ok(list)
+}

@@ -934,3 +934,58 @@ pub fn restore_network(backup: &crate::backup::NetworkBackup) -> Result<String> 
     }
     Ok(log.join("\n"))
 }
+
+/// Every network adapter with its addresses (read-only): `ip -j` for links,
+/// addresses and default routes, sysfs for type and speed, resolvectl (or
+/// /etc/resolv.conf for the adapters in use) for DNS.
+pub fn adapters() -> Result<Vec<crate::adapters::Adapter>> {
+    use crate::adapters::{self as ad, Kind};
+    let out = run("ip", &["-j", "addr", "show"])?;
+    let mut list = ad::parse_ip_addr_json(&out);
+    if list.is_empty() && !out.trim().starts_with('[') {
+        bail!("{}", crate::ts("Couldn't read the network adapters (ip -j addr).", "Ağ bağdaştırıcıları okunamadı (ip -j addr)."));
+    }
+    let mut routes = ad::parse_ip_route_json(&run("ip", &["-j", "route", "show", "default"]).unwrap_or_default());
+    for (dev, gws) in ad::parse_ip_route_json(&run("ip", &["-j", "-6", "route", "show", "default"]).unwrap_or_default()) {
+        routes.entry(dev).or_default().extend(gws);
+    }
+    let dns = if exists("resolvectl") {
+        ad::parse_resolvectl_dns(&run("resolvectl", &["dns"]).unwrap_or_default())
+    } else {
+        Default::default()
+    };
+    let global_dns = ad::parse_resolv_conf(&fs::read_to_string("/etc/resolv.conf").unwrap_or_default());
+    for a in &mut list {
+        let sys = Path::new("/sys/class/net").join(&a.name);
+        a.is_virtual = !sys.join("device").exists();
+        a.kind = if sys.join("wireless").exists() || sys.join("phy80211").exists() {
+            Kind::Wifi
+        } else if fs::read_to_string(sys.join("type")).is_ok_and(|t| t.trim() == "1") {
+            Kind::Ethernet
+        } else {
+            Kind::Other
+        };
+        if a.up {
+            a.speed_bps = fs::read_to_string(sys.join("speed"))
+                .ok()
+                .and_then(|s| s.trim().parse::<i64>().ok())
+                .filter(|s| *s > 0)
+                .map(|mbps| mbps as u64 * 1_000_000);
+        }
+        if let Ok(driver) = fs::read_link(sys.join("device/driver")) {
+            if let Some(n) = driver.file_name() {
+                a.description = format!("{} · {}", ad::kind_name(a.kind, a.is_virtual), n.to_string_lossy());
+            }
+        }
+        if a.description.is_empty() {
+            a.description = ad::kind_name(a.kind, a.is_virtual).to_string();
+        }
+        a.gateways = routes.remove(&a.name).unwrap_or_default();
+        a.dns = dns.get(&a.name).cloned().unwrap_or_default();
+        if a.dns.is_empty() && a.in_use() {
+            a.dns = global_dns.clone();
+        }
+    }
+    ad::sort(&mut list);
+    Ok(list)
+}
