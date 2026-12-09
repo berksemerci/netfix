@@ -1,47 +1,22 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="320" viewBox="0 0 1280 320" role="img" aria-label="NetFix - Fix your connection in one click">
-  <title>NetFix - Fix your connection in one click</title>
-  <defs>
-    <linearGradient id="nf-bg" x1="0.15" y1="0" x2="0.85" y2="1">
-      <stop offset="0" stop-color="#6A9BFF"/>
-      <stop offset="0.55" stop-color="#4C78F0"/>
-      <stop offset="1" stop-color="#3B5BDB"/>
-    </linearGradient>
-    <linearGradient id="nf-shine" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.22"/>
-      <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0"/>
-    </linearGradient>
-    <linearGradient id="nf-panel" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#0F1117"/>
-      <stop offset="1" stop-color="#1A1E29"/>
-    </linearGradient>
-    <radialGradient id="nf-glow" cx="0.12" cy="0.5" r="0.45">
-      <stop offset="0" stop-color="#5B8CFF" stop-opacity="0.22"/>
-      <stop offset="1" stop-color="#5B8CFF" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
-  <rect x="0" y="0" width="1280" height="320" rx="32" fill="url(#nf-panel)"/>
-  <rect x="0" y="0" width="1280" height="320" rx="32" fill="url(#nf-glow)"/>
-  <rect x="1" y="1" width="1278" height="318" rx="31" fill="none" stroke="#2A3142" stroke-width="2"/>
-  <g fill="none" stroke="#5B8CFF" stroke-linecap="round" stroke-opacity="0.08" stroke-width="22">
-    <path d="M1040 300 A150 150 0 0 1 1252 300" transform="translate(-6 0)"/>
-    <path d="M974 300 A220 220 0 0 1 1318 300" transform="translate(-6 0)"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="320" viewBox="0 0 1280 320" role="img" aria-label="Asbrun - Your network, understood and fixed">
+  <title>Asbrun - Your network, understood and fixed</title>
+  <rect width="1280" height="320" rx="32" fill="#141413"/>
+  <rect x="1" y="1" width="1278" height="318" rx="31" fill="none" stroke="#2C2C2A" stroke-width="2"/>
+  <g fill="none" stroke="#F5F3EE" stroke-opacity="0.05" stroke-width="22" stroke-linecap="round">
+    <path d="M960 360a170 170 0 0 1 340 0"/>
+    <path d="M880 360a250 250 0 0 1 500 0"/>
   </g>
-  <g transform="translate(56 48) scale(0.875)">
-  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#nf-bg)"/>
-  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#nf-shine)"/>
-  <rect x="9" y="9" width="238" height="238" rx="55" fill="none" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="2"/>
-  <g fill="none" stroke="#FFFFFF" stroke-width="20" stroke-linecap="round">
-    <path d="M57.29 94.29 A100 100 0 0 1 198.71 94.29"/>
-    <path d="M85.57 122.57 A60 60 0 0 1 170.43 122.57"/>
-  </g>
-  <path d="M141 129 L103 171 H124 L115 199 L153 153 H132 Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="6" stroke-linejoin="round"/>
+  <g transform="translate(64 48) scale(0.875)">
+    <rect x="8" y="8" width="240" height="240" rx="60" fill="#F5F3EE"/>
+    <g fill="none" stroke="#141413" stroke-width="18" stroke-linecap="round">
+      <path d="M44 184a84 84 0 0 1 168 0"/>
+      <path d="M76 184a52 52 0 0 1 104 0"/>
+      <path d="M108 184a20 20 0 0 1 40 0"/>
+    </g>
   </g>
   <g font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif">
-    <text x="308" y="172" font-size="112" font-weight="700" fill="#F2F4F8" letter-spacing="-2">Net<tspan fill="#7AA2FF">Fix</tspan></text>
-    <text x="312" y="234" font-size="38" font-weight="600" fill="#A3ACBF">Fix your connection in one click</text>
-  </g>
-  <g font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="22" font-weight="600" fill="#C9D2E3">
-    <circle cx="324" cy="273" r="5" fill="#3DD68C"/>
-    <text x="338" y="281">DNS  ·  IP  ·  Proxy  ·  Wi-Fi  ·  Windows / macOS / Linux</text>
+    <text x="320" y="160" font-size="96" font-weight="600" fill="#F5F3EE" letter-spacing="14">ASBRUN</text>
+    <text x="324" y="218" font-size="36" fill="#B4B2A9">Your network, understood and fixed.</text>
+    <text x="324" y="270" font-size="22" fill="#888780">Repair  ·  DNS  ·  Proxy  ·  Wi-Fi  ·  Windows / macOS / Linux</text>
   </g>
 </svg>
