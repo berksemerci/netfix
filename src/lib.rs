@@ -13,6 +13,7 @@ pub mod cmd;
 pub mod diagnose;
 pub mod elevate;
 pub mod platform;
+pub mod probe;
 pub mod settings;
 pub mod third_party;
 pub mod wifi;

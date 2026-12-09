@@ -85,6 +85,18 @@ input { font-family: inherit; }
 .adlist .row { cursor: default; }
 .adlist .row.sel, .adlist .row.sel:hover { background: var(--soft2); }
 .adlist .row.down { opacity: .6; }
+.pings { display: flex; align-items: flex-end; gap: 4px; height: 84px; }
+.pings .c { flex: 1; min-width: 2px; height: 100%; display: flex; align-items: flex-end; }
+.pings .b { width: 100%; border-radius: 3px 3px 0 0; background: var(--bar); }
+.pings .b.hi { background: var(--bar-hi); }
+.pings .b.lost { height: 0; border-top: 2px dashed var(--faint); border-radius: 0; }
+.pings .b.wait { height: 3px; background: var(--soft2); }
+.hops .row { gap: 12px; min-height: 36px; font-size: 13px; }
+.hops .row.hd { font-size: 12px; color: var(--faint); min-height: 32px; }
+.hops .row.dim { color: var(--faint); }
+.hops .n { width: 34px; flex: none; }
+.hops .a { width: 150px; flex: none; }
+.hops .ms { width: 70px; flex: none; text-align: right; }
 .copyable { display: flex; align-items: center; gap: 6px; cursor: default; }
 .copyable:hover { color: var(--text); }
 .mono { font-family: 'Cascadia Mono', Consolas, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 12.5px; }
@@ -136,7 +148,7 @@ input { font-family: inherit; }
 .field { display: flex; flex-direction: column; gap: 6px; }
 .field .l { font-size: 13px; font-weight: 600; }
 .field input, .search input { height: 34px; border: 1px solid var(--line); border-radius: 8px; background: var(--field);
-  color: var(--text); padding: 0 12px; font-size: 14px; width: 100%; }
+  color: var(--text); padding: 7px 12px; line-height: 18px; font-size: 14px; width: 100%; }
 .field.err input { border-color: var(--text); border-width: 2px; }
 .field .h { font-size: 12.5px; color: var(--muted); }
 .field .e { font-size: 12.5px; font-weight: 600; }

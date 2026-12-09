@@ -1,6 +1,6 @@
 //! The pages. Pages not built yet show what they will contain.
 
-use crate::app::{use_ui, Page, WifiState};
+use crate::app::{use_ui, Page, ProbeKind, ProbeRun, WifiState};
 use crate::icons::{Icon, Logo};
 use asbrun::diagnose::{self, State};
 use asbrun::settings::ThemeChoice;
@@ -23,6 +23,7 @@ pub fn page(p: Page) -> Element {
         Page::Report => rsx! { Report {} },
         Page::Wifi => rsx! { Wifi {} },
         Page::Adapters => rsx! { Adapters {} },
+        Page::Ping => rsx! { PingPage {} },
         Page::Dns => rsx! { Dns {} },
         Page::Proxy => rsx! { Proxy {} },
         Page::Profiles => rsx! { Profiles {} },
@@ -629,6 +630,233 @@ fn bar(c: &ChannelScore, max: f32, you: Option<u16>, best: Option<u16>) -> Eleme
         div { key: "{c.channel}", class: "c",
             div { class: cls, style: "height:{h}%" }
             span { class: label, "{c.channel}" }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ Ping & traceroute
+
+const PING_COUNTS: [usize; 3] = [10, 20, 50];
+
+#[component]
+fn PingPage() -> Element {
+    let ui = use_ui();
+    // Debug builds: ASBRUN_DEV_TAB=1 opens the Traceroute tab (screenshots).
+    let mut tab = use_signal(|| if crate::app::dev_flag("ASBRUN_DEV_TAB") { 1usize } else { 0 });
+    let mut target = use_signal(|| "1.1.1.1".to_string());
+    let mut count = use_signal(|| 20usize);
+    let mut err = use_signal(|| None::<String>);
+    use_hook(move || {
+        if ui.adapters.peek().is_none() {
+            ui.load_adapters();
+        }
+        if crate::app::screenshot_mode() && ui.probe.peek().ping.is_none() {
+            let kind = if *tab.peek() == 1 { ProbeKind::Trace } else { ProbeKind::Ping };
+            ui.start_probe(kind, "1.1.1.1".into(), 20);
+        }
+    });
+    let gateway = ui
+        .adapters
+        .read()
+        .as_ref()
+        .and_then(|r| r.as_ref().ok())
+        .and_then(|l| l.iter().find(|a| a.in_use()).and_then(|a| a.gateways.iter().find(|g| !g.contains(':')).cloned()));
+    let probe = ui.probe.read().clone();
+    let kind = if tab() == 0 { ProbeKind::Ping } else { ProbeKind::Trace };
+    let running = probe.running;
+    let this_running = running == Some(kind);
+    let run = if kind == ProbeKind::Ping { probe.ping.clone() } else { probe.trace.clone() };
+    let mut quick: Vec<(String, String)> = Vec::new();
+    if let Some(g) = gateway {
+        quick.push((t!("Router ({g})", "Modem ({g})"), g));
+    }
+    quick.push(("Cloudflare 1.1.1.1".into(), "1.1.1.1".into()));
+    quick.push(("Google 8.8.8.8".into(), "8.8.8.8".into()));
+    quick.push(("google.com".into(), "google.com".into()));
+    let start = move |_| {
+        let t = target.peek().trim().to_string();
+        if !asbrun::probe::valid_target(&t) {
+            err.set(Some(ts("Enter a host name or IPv4 address, e.g. 1.1.1.1 or example.com.", "Bir ad veya IPv4 adresi girin, örn. 1.1.1.1 ya da example.com.").into()));
+            return;
+        }
+        err.set(None);
+        ui.start_probe(kind, t, *count.peek());
+    };
+    let tabs = vec!["Ping".to_string(), "Traceroute".to_string()];
+    rsx! {
+        Head {
+            title: ts("Ping & traceroute", "Ping ve izleme").to_string(),
+            sub: ts("Check how a host answers and the path traffic takes.", "Bir sunucunun nasıl yanıt verdiğini ve trafiğin izlediği yolu görün.").to_string(),
+            Seg { items: tabs, on: tab(), onpick: move |i| tab.set(i) }
+        }
+        div { class: "content",
+            div { style: "display:flex;gap:8px;align-items:flex-end",
+                div { class: if err().is_some() { "field err" } else { "field" }, style: "flex:1",
+                    input { r#type: "text", value: "{target}", placeholder: "1.1.1.1 / example.com",
+                        oninput: move |e| target.set(e.value()) }
+                }
+                if kind == ProbeKind::Ping {
+                    div { class: "seg", role: "tablist", style: "flex:none",
+                        for n in PING_COUNTS {
+                            button { key: "{n}", class: if count() == n { "on" } else { "" }, onclick: move |_| count.set(n), "{n}" }
+                        }
+                    }
+                }
+                if this_running {
+                    button { class: "btn", style: "flex:none", onclick: move |_| ui.stop_probe(), {ts("Stop", "Durdur")} }
+                } else {
+                    button { class: btn("btn pri", running.is_some()), style: "flex:none", onclick: start, {ts("Start", "Başlat")} }
+                }
+            }
+            if let Some(e) = err() {
+                span { class: "note", style: "font-weight:600;color:var(--text)", "{e}" }
+            }
+            div { class: "chips", style: "align-items:center",
+                span { class: "note", {ts("Quick:", "Hızlı:")} }
+                for (label, value) in quick {
+                    span {
+                        key: "{value}",
+                        class: if *target.read() == value { "chip you" } else { "chip" },
+                        style: "cursor:default",
+                        onclick: { let v = value.clone(); move |_| { target.set(v.clone()); err.set(None); } },
+                        "{label}"
+                    }
+                }
+            }
+            match run {
+                None => rsx! {
+                    div { class: "empty",
+                        div { class: "t",
+                            if kind == ProbeKind::Ping { {ts("Pick a host and press Start", "Bir sunucu seçip Başlat'a basın")} } else { {ts("See every router on the way to a host", "Bir sunucuya giden yoldaki her yönlendiriciyi görün")} }
+                        }
+                        div { {ts("Packets go only to the host you choose, and only when you start a test.", "Paketler yalnızca seçtiğiniz sunucuya ve yalnızca testi başlattığınızda gönderilir.")} }
+                    }
+                },
+                Some(r) => rsx! {
+                    if kind == ProbeKind::Ping { PingResult { r, running: this_running } } else { TraceResult { r, running: this_running } }
+                },
+            }
+        }
+    }
+}
+
+fn probe_copy(r: &ProbeRun, kind: ProbeKind) -> Option<String> {
+    let ip = r.ip?;
+    Some(match kind {
+        ProbeKind::Ping => asbrun::probe::ping_report(&r.target, ip, &r.replies),
+        ProbeKind::Trace => asbrun::probe::trace_report(&r.target, ip, &r.hops),
+    })
+}
+
+#[component]
+fn PingResult(r: ProbeRun, running: bool) -> Element {
+    use asbrun::probe::{fmt_ms, Stats};
+    let ui = use_ui();
+    let p = ui.pal();
+    if let Some(e) = &r.error {
+        return rsx! { div { class: "band soft", div { class: "grow", div { class: "t", {ts("The test couldn't run", "Test çalıştırılamadı")} } div { class: "d", "{e}" } } } };
+    }
+    let s = Stats::of(&r.replies);
+    let dash = || "—".to_string();
+    let some = s.received > 0;
+    let max = r.replies.iter().flatten().copied().fold(1.0f64, f64::max);
+    let ip = r.ip.map(|i| i.to_string()).unwrap_or_default();
+    let progress = t!("{} of {}", "{} / {}", r.replies.len(), r.count);
+    let copy = probe_copy(&r, ProbeKind::Ping);
+    rsx! {
+        div { class: "stats",
+            div { class: "stat", div { class: "k", {ts("Average", "Ortalama")} } div { class: "v", {if some { fmt_ms(s.avg) } else { dash() }} } }
+            div { class: "stat", div { class: "k", {ts("Min / max", "En düşük / en yüksek")} }
+                div { class: "v", {if some { format!("{} / {}", fmt_ms(s.min).trim_end_matches(" ms"), fmt_ms(s.max)) } else { dash() }} } }
+            div { class: "stat", div { class: "k", "Jitter" } div { class: "v", {if s.received > 1 { fmt_ms(s.jitter) } else { dash() }} } }
+            div { class: "stat", div { class: "k", {ts("Lost", "Kayıp")} } div { class: "v", "{s.lost()} / {s.sent}" } }
+        }
+        div { class: "group", style: "padding:12px 16px",
+            div { style: "display:flex;justify-content:space-between",
+                div { class: "cap", style: "margin:0 0 8px 0", {ts("Each reply · taller = slower · gap = lost", "Her yanıt · uzun = yavaş · boşluk = kayıp")} }
+                span { class: "note", if running { "{progress}" } else { "{r.target} ({ip})" } }
+            }
+            div { class: "pings",
+                for i in 0..r.count {
+                    {
+                        let (cls, h) = match r.replies.get(i) {
+                            Some(Some(ms)) => (if *ms >= max * 0.99 && s.received > 1 { "b hi" } else { "b" }, (ms / max * 100.0).clamp(4.0, 100.0)),
+                            Some(None) => ("b lost", 0.0),
+                            None => ("b wait", 0.0),
+                        };
+                        rsx! { div { key: "{i}", class: "c", div { class: cls, style: "height:{h}%" } } }
+                    }
+                }
+            }
+        }
+        if !running && s.sent > 0 {
+            div { class: "band soft",
+                div { class: "grow", div { class: "d", style: "margin:0;color:var(--text)", {s.verdict()} } }
+                if let Some(c) = copy {
+                    button { class: "btn sm", onclick: move |_| ui.copy(c.clone()),
+                        Icon { name: "copy", color: p.text.to_string(), size: 14, weight: 2.0 }
+                        {ts("Copy results", "Sonuçları kopyala")}
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn TraceResult(r: ProbeRun, running: bool) -> Element {
+    use asbrun::probe::{fmt_ms, hop_note};
+    let ui = use_ui();
+    let p = ui.pal();
+    if let Some(e) = &r.error {
+        return rsx! { div { class: "band soft", div { class: "grow", div { class: "t", {ts("The test couldn't run", "Test çalıştırılamadı")} } div { class: "d", "{e}" } } } };
+    }
+    let ip = r.ip.map(|i| i.to_string()).unwrap_or_default();
+    let reached = r.hops.iter().any(|h| h.reached);
+    let n = r.hops.len();
+    let status = if running {
+        ts("Tracing… hops appear as they answer", "İzleniyor… atlamalar yanıt verdikçe görünür").to_string()
+    } else if reached {
+        t!("{n} hops", "{n} atlama")
+    } else {
+        ts("The target wasn't reached", "Hedefe ulaşılamadı").to_string()
+    };
+    let copy = probe_copy(&r, ProbeKind::Trace);
+    rsx! {
+        div { style: "display:flex;justify-content:space-between;align-items:center",
+            span { class: "note", "{r.target} ({ip}) · {status}" }
+            if !running {
+                if let Some(c) = copy {
+                    button { class: "btn sm", onclick: move |_| ui.copy(c.clone()),
+                        Icon { name: "copy", color: p.text.to_string(), size: 14, weight: 2.0 }
+                        {ts("Copy results", "Sonuçları kopyala")}
+                    }
+                }
+            }
+        }
+        div { class: "group hops",
+            div { class: "row hd",
+                span { class: "n", {ts("Hop", "Sıra")} }
+                span { class: "a", {ts("Address", "Adres")} }
+                span { class: "ms", {ts("Time", "Süre")} }
+                span { class: "grow", {ts("Note", "Not")} }
+            }
+            for h in r.hops.iter() {
+                div { key: "{h.ttl}", class: if h.addr.is_none() { "row dim" } else { "row" },
+                    span { class: "n", "{h.ttl}" }
+                    span { class: "a mono", {h.addr.map(|a| a.to_string()).unwrap_or_else(|| "*".into())} }
+                    span { class: "ms", {h.ms.map(fmt_ms).unwrap_or_else(|| "—".into())} }
+                    span { class: "grow val", {hop_note(h)} }
+                }
+            }
+        }
+        if r.hops.iter().any(|h| h.addr.is_none()) {
+            p { class: "note",
+                {ts(
+                    "Many routers don't answer traceroute but still pass traffic on, so a * hop alone isn't a fault.",
+                    "Birçok yönlendirici traceroute'a yanıt vermez ama trafiği iletmeye devam eder; tek başına * bir arıza değildir.",
+                )}
+            }
         }
     }
 }

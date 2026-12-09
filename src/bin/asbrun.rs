@@ -56,6 +56,19 @@ enum Cmd {
     Status,
     /// Scan nearby Wi-Fi networks and recommend the clearest channel
     Wifi,
+    /// Ping a host: delay, jitter and lost packets
+    Ping {
+        /// Host name or IPv4 address
+        target: String,
+        /// Number of pings
+        #[arg(short = 'n', long, default_value_t = 10, value_parser = clap::value_parser!(u16).range(1..=500))]
+        count: u16,
+    },
+    /// Show the path (hops) traffic takes to a host
+    Trace {
+        /// Host name or IPv4 address
+        target: String,
+    },
     /// List network adapters with their addresses, MAC, MTU, gateway and DNS
     Adapters {
         /// Also list disconnected and virtual adapters
@@ -87,7 +100,7 @@ impl Cmd {
             Cmd::ProxyClear => Action::ClearProxy,
             Cmd::Status => Action::Status,
             Cmd::Restore => Action::RestoreBackup,
-            Cmd::Wifi | Cmd::Adapters { .. } | Cmd::Backup | Cmd::About | Cmd::Licenses => return None,
+            Cmd::Wifi | Cmd::Adapters { .. } | Cmd::Ping { .. } | Cmd::Trace { .. } | Cmd::Backup | Cmd::About | Cmd::Licenses => return None,
         })
     }
 }
@@ -108,6 +121,47 @@ fn wifi_command() {
             println!("{}", asbrun::ts("No Wi-Fi adapter found on this device.", "Bu cihazda Wi-Fi bağdaştırıcısı bulunamadı."));
         }
         Err(e) => fail(format!("{e:#}")),
+    }
+}
+
+fn ping_command(target: &str, count: usize) {
+    use asbrun::probe;
+    let ip = probe::resolve(target).unwrap_or_else(|e| fail(format!("{e:#}")));
+    println!("→ {}", asbrun::t!("Pinging {target} ({ip}) {count} times...", "{target} ({ip}) {count} kez ping'leniyor..."));
+    let mut replies = Vec::new();
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let res = probe::ping(ip, count, &cancel, &mut |i, r| {
+        match r {
+            Some(ms) => println!("  {:>3}  {}", i + 1, probe::fmt_ms(ms)),
+            None => println!("  {:>3}  {}", i + 1, asbrun::ts("lost", "kayıp")),
+        }
+        replies.push(r);
+    });
+    if let Err(e) = res {
+        fail(format!("{e:#}"));
+    }
+    let report = probe::ping_report(target, ip, &replies);
+    // The per-ping lines were already printed; show the summary lines only.
+    for line in report.lines().skip(1 + replies.len()) {
+        println!("{line}");
+    }
+}
+
+fn trace_command(target: &str) {
+    use asbrun::probe;
+    let ip = probe::resolve(target).unwrap_or_else(|e| fail(format!("{e:#}")));
+    println!("→ {}", asbrun::t!("Tracing the route to {target} ({ip})...", "{target} ({ip}) için yol izleniyor..."));
+    let mut hops = Vec::new();
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let res = probe::trace(ip, &cancel, &mut |h| {
+        println!("{}", probe::trace_report(target, ip, std::slice::from_ref(&h)).lines().nth(1).unwrap_or(""));
+        hops.push(h);
+    });
+    if let Err(e) = res {
+        fail(format!("{e:#}"));
+    }
+    if !hops.iter().any(|h| h.reached) {
+        println!("{}", asbrun::ts("The target wasn't reached.", "Hedefe ulaşılamadı."));
     }
 }
 
@@ -215,6 +269,8 @@ fn main() {
         Cmd::About => return about_command(),
         Cmd::Licenses => return print_out(&third_party::notices_text()),
         Cmd::Adapters { all } => return adapters_command(all),
+        Cmd::Ping { target, count } => return ping_command(&target, count as usize),
+        Cmd::Trace { target } => return trace_command(&target),
         _ => {}
     }
 

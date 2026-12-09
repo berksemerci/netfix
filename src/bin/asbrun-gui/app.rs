@@ -145,6 +145,34 @@ pub struct Toast {
     pub text: String,
 }
 
+/// Ping / traceroute results (Tests › Ping & traceroute). One test runs at a time.
+#[derive(Clone, PartialEq, Default)]
+pub struct ProbeState {
+    /// The test that is running.
+    pub running: Option<ProbeKind>,
+    pub ping: Option<ProbeRun>,
+    pub trace: Option<ProbeRun>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ProbeKind {
+    Ping,
+    Trace,
+}
+
+#[derive(Clone, PartialEq, Default)]
+pub struct ProbeRun {
+    pub target: String,
+    pub ip: Option<std::net::Ipv4Addr>,
+    /// Ping: planned count; `replies` fills up as answers arrive.
+    pub count: usize,
+    pub replies: Vec<Option<f64>>,
+    pub hops: Vec<asbrun::probe::Hop>,
+    pub error: Option<String>,
+    pub done: bool,
+    pub at: String,
+}
+
 #[derive(Clone, PartialEq)]
 pub enum WifiState {
     Idle,
@@ -192,6 +220,8 @@ pub struct Ui {
     pub adapters: Signal<Option<Result<Vec<Adapter>, String>>>,
     pub adapters_loading: Signal<bool>,
     pub adapters_at: Signal<Option<String>>,
+    pub probe: Signal<ProbeState>,
+    probe_cancel: Signal<Option<std::sync::Arc<std::sync::atomic::AtomicBool>>>,
     toast_seq: Signal<u64>,
 }
 
@@ -411,6 +441,81 @@ impl Ui {
         });
     }
 
+    /// Starts a ping or traceroute to `target` (`count` pings). Packets go only
+    /// to that host. Results stream into `probe` while the test runs.
+    pub fn start_probe(mut self, kind: ProbeKind, target: String, count: usize) {
+        use std::sync::atomic::AtomicBool;
+        use std::sync::{Arc, Mutex};
+        if self.probe.peek().running.is_some() {
+            return;
+        }
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.probe_cancel.set(Some(cancel.clone()));
+        let run = ProbeRun { target: target.trim().to_string(), count, at: now(), ..Default::default() };
+        let shared = Arc::new(Mutex::new(run.clone()));
+        {
+            let mut p = self.probe.write();
+            p.running = Some(kind);
+            match kind {
+                ProbeKind::Ping => p.ping = Some(run),
+                ProbeKind::Trace => p.trace = Some(run),
+            }
+        }
+        let theirs = shared.clone();
+        let demo = screenshot_mode();
+        std::thread::spawn(move || {
+            let set = |f: &mut dyn FnMut(&mut ProbeRun)| f(&mut theirs.lock().unwrap_or_else(|e| e.into_inner()));
+            let target = theirs.lock().unwrap_or_else(|e| e.into_inner()).target.clone();
+            let res = (|| -> Result<(), String> {
+                let ip = if demo { std::net::Ipv4Addr::new(1, 1, 1, 1) } else { asbrun::probe::resolve(&target).map_err(|e| format!("{e:#}"))? };
+                set(&mut |r| r.ip = Some(ip));
+                if demo {
+                    demo_probe(kind, count, &cancel, &mut |r| set(&mut |run| *run = ProbeRun { target: run.target.clone(), ip: run.ip, count: run.count, at: run.at.clone(), ..r.clone() }));
+                    return Ok(());
+                }
+                match kind {
+                    ProbeKind::Ping => asbrun::probe::ping(ip, count, &cancel, &mut |_, reply| set(&mut |r| r.replies.push(reply))),
+                    ProbeKind::Trace => asbrun::probe::trace(ip, &cancel, &mut |hop| set(&mut |r| r.hops.push(hop.clone()))),
+                }
+                .map_err(|e| format!("{e:#}"))
+            })();
+            set(&mut |r| {
+                r.error = res.clone().err();
+                r.done = true;
+            });
+        });
+        spawn(async move {
+            loop {
+                worker::sleep(Duration::from_millis(150)).await;
+                let snap = shared.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                let done = snap.done;
+                {
+                    let mut p = self.probe.write();
+                    match kind {
+                        ProbeKind::Ping => p.ping = Some(snap.clone()),
+                        ProbeKind::Trace => p.trace = Some(snap.clone()),
+                    }
+                    if done {
+                        p.running = None;
+                    }
+                }
+                if done {
+                    self.probe_cancel.set(None);
+                    let (title, ok, text) = probe_log(kind, &snap);
+                    self.push_log(title, ok, text);
+                    break;
+                }
+            }
+        });
+    }
+
+    /// Stops the running ping or traceroute (results so far are kept).
+    pub fn stop_probe(self) {
+        if let Some(c) = self.probe_cancel.peek().as_ref() {
+            c.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+
     pub fn copy(self, text: String) {
         let ok = arboard::Clipboard::new().and_then(|mut c| c.set_text(text)).is_ok();
         self.notify(ok, if ok { ts("Copied.", "Kopyalandı.").into() } else { ts("Couldn't copy.", "Kopyalanamadı.").into() });
@@ -444,6 +549,65 @@ fn resolve_dark(choice: ThemeChoice, system_dark: bool) -> bool {
 }
 
 // ------------------------------------------------------------------ sample data (screenshots)
+
+/// Activity log entry for a finished ping / traceroute.
+fn probe_log(kind: ProbeKind, r: &ProbeRun) -> (String, bool, String) {
+    let title = match kind {
+        ProbeKind::Ping => t!("Ping {}", "Ping {}", r.target),
+        ProbeKind::Trace => t!("Traceroute {}", "Traceroute {}", r.target),
+    };
+    match (&r.error, r.ip) {
+        (Some(e), _) => (title, false, clean(e)),
+        (None, Some(ip)) => {
+            let text = match kind {
+                ProbeKind::Ping => asbrun::probe::ping_report(&r.target, ip, &r.replies),
+                ProbeKind::Trace => asbrun::probe::trace_report(&r.target, ip, &r.hops),
+            };
+            (title, true, text)
+        }
+        (None, None) => (title, false, String::new()),
+    }
+}
+
+/// Screenshot mode: sample results instead of real packets.
+fn demo_probe(kind: ProbeKind, count: usize, cancel: &std::sync::atomic::AtomicBool, emit: &mut dyn FnMut(&ProbeRun)) {
+    use asbrun::probe::Hop;
+    use std::net::Ipv4Addr;
+    let mut r = ProbeRun::default();
+    match kind {
+        ProbeKind::Ping => {
+            let pattern = [12.4, 13.1, 11.8, 12.9, 38.2, 12.2, 12.6, -1.0, 13.4, 14.0, 12.1, 11.9, 12.5, 15.8, 12.8, 12.3, 12.6, 13.2, 12.0, 11.7];
+            for i in 0..count {
+                if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                    break;
+                }
+                let v = pattern[i % pattern.len()];
+                r.replies.push((v > 0.0).then_some(v));
+                emit(&r);
+                std::thread::sleep(Duration::from_millis(30));
+            }
+        }
+        ProbeKind::Trace => {
+            let hops: [(Option<[u8; 4]>, f64); 9] = [
+                (Some([192, 168, 1, 1]), 1.8),
+                (Some([100, 70, 0, 1]), 8.9),
+                (None, 0.0),
+                (Some([195, 175, 84, 12]), 11.6),
+                (Some([195, 175, 166, 41]), 12.4),
+                (None, 0.0),
+                (Some([72, 14, 215, 165]), 14.1),
+                (Some([142, 251, 52, 89]), 14.6),
+                (Some([1, 1, 1, 1]), 14.9),
+            ];
+            for (i, (a, ms)) in hops.iter().enumerate() {
+                let addr = a.map(Ipv4Addr::from);
+                r.hops.push(Hop { ttl: i as u8 + 1, addr, ms: addr.map(|_| *ms), reached: i + 1 == hops.len() });
+                emit(&r);
+                std::thread::sleep(Duration::from_millis(30));
+            }
+        }
+    }
+}
 
 fn sample_settings() -> NetworkBackup {
     use asbrun::backup::{DnsBackup, ProxyBackup};
@@ -512,6 +676,8 @@ pub fn root() -> Element {
             adapters: Signal::new(None),
             adapters_loading: Signal::new(false),
             adapters_at: Signal::new(None),
+            probe: Signal::new(ProbeState::default()),
+            probe_cancel: Signal::new(None),
             toast_seq: Signal::new(0),
         }
     });
