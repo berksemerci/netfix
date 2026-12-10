@@ -232,6 +232,10 @@ pub struct Ui {
     pub adapters: Signal<Option<Result<Vec<Adapter>, String>>>,
     pub adapters_loading: Signal<bool>,
     pub adapters_at: Signal<Option<String>>,
+    /// Local devices (Networks › Local devices); None until first read.
+    pub devices: Signal<Option<Result<asbrun::devices::Lan, String>>>,
+    pub devices_loading: Signal<bool>,
+    pub devices_at: Signal<Option<String>>,
     pub probe: Signal<ProbeState>,
     /// Bumped after a hosts file save or restore, so the page reads it again.
     pub hosts_rev: Signal<u64>,
@@ -656,6 +660,29 @@ impl Ui {
         }
     }
 
+    /// Reads the neighbor table and asks the router for names (read-only).
+    pub fn load_devices(mut self) {
+        if *self.devices_loading.peek() {
+            return;
+        }
+        self.devices_loading.set(true);
+        spawn(async move {
+            let demo = screenshot_mode();
+            let got = worker::blocking(move || {
+                if demo {
+                    return Ok(asbrun::devices::demo());
+                }
+                asbrun::devices::scan().map_err(|e| format!("{e:#}"))
+            })
+            .await
+            .and_then(|r| r)
+            .map_err(|e| clean(&e));
+            self.devices.set(Some(got));
+            self.devices_at.set(Some(now()));
+            self.devices_loading.set(false);
+        });
+    }
+
     pub fn copy(self, text: String) {
         let ok = arboard::Clipboard::new().and_then(|mut c| c.set_text(text)).is_ok();
         self.notify(ok, if ok { ts("Copied.", "Kopyalandı.").into() } else { ts("Couldn't copy.", "Kopyalanamadı.").into() });
@@ -816,6 +843,9 @@ pub fn root() -> Element {
             adapters: Signal::new(None),
             adapters_loading: Signal::new(false),
             adapters_at: Signal::new(None),
+            devices: Signal::new(None),
+            devices_loading: Signal::new(false),
+            devices_at: Signal::new(None),
             probe: Signal::new(ProbeState::default()),
             hosts_rev: Signal::new(0),
             bench: Signal::new(BenchState::default()),

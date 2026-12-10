@@ -119,6 +119,14 @@ input { font-family: inherit; }
 .hostlist .lock { width: 32px; flex: none; text-align: center; color: var(--faint); }
 .iconbtn { width: 22px; height: 22px; flex: none; border: 0; background: transparent; border-radius: 6px; padding: 0; display: flex; align-items: center; justify-content: center; }
 .iconbtn:hover { background: var(--hover); }
+.devlist .row { gap: 12px; min-height: 42px; font-size: 13px; }
+.devlist .row.hd { font-size: 12px; color: var(--faint); min-height: 32px; }
+.devlist .row.dim { opacity: .6; }
+.devlist .ip { width: 108px; flex: none; }
+.devlist .mac { width: 176px; flex: none; display: flex; align-items: center; gap: 6px; }
+.devlist .pm { font-size: 11.5px; color: var(--faint); }
+.devlist .st { width: 92px; flex: none; text-align: right; }
+.ell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
 .copyable { display: flex; align-items: center; gap: 6px; cursor: default; }
 .copyable:hover { color: var(--text); }
 .mono { font-family: 'Cascadia Mono', Consolas, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 12.5px; }

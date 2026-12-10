@@ -989,3 +989,9 @@ pub fn adapters() -> Result<Vec<crate::adapters::Adapter>> {
     ad::sort(&mut list);
     Ok(list)
 }
+
+/// IPv4 neighbor (ARP) table entries of one adapter (read-only).
+pub fn neighbors(adapter: &crate::adapters::Adapter) -> Result<Vec<crate::devices::Neighbor>> {
+    let out = run("ip", &["-j", "-4", "neigh", "show"])?;
+    Ok(crate::devices::parse_ip_neigh_json(&out, &adapter.name))
+}

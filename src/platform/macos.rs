@@ -628,3 +628,10 @@ pub fn adapters() -> Result<Vec<crate::adapters::Adapter>> {
     ad::sort(&mut list);
     Ok(list)
 }
+
+/// IPv4 neighbor (ARP) table entries of one adapter (read-only). On macOS
+/// the adapter's BSD device name (en0) is kept in `description`.
+pub fn neighbors(adapter: &crate::adapters::Adapter) -> Result<Vec<crate::devices::Neighbor>> {
+    let out = run("arp", &["-an"])?;
+    Ok(crate::devices::parse_arp(&out, &adapter.description))
+}

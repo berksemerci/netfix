@@ -10,6 +10,7 @@ pub mod backup;
 pub mod backup_parse_linux;
 pub mod backup_parse_macos;
 pub mod cmd;
+pub mod devices;
 pub mod diagnose;
 pub mod dnsbench;
 pub mod elevate;

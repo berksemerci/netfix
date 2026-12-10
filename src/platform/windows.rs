@@ -1346,3 +1346,11 @@ mod adapter_tests {
         assert_eq!(one.len(), 1);
     }
 }
+
+/// IPv4 neighbor (ARP) table entries of one adapter (read-only).
+pub fn neighbors(adapter: &crate::adapters::Adapter) -> Result<Vec<crate::devices::Neighbor>> {
+    const SCRIPT: &str = r#"[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+@(Get-NetNeighbor -AddressFamily IPv4 | ForEach-Object { [ordered]@{ alias = [string]$_.InterfaceAlias; ip = [string]$_.IPAddress; mac = [string]$_.LinkLayerAddress; state = [string]$_.State } }) | ConvertTo-Json -Compress"#;
+    let out = run("powershell", &["-NoProfile", "-NonInteractive", "-Command", SCRIPT])?;
+    Ok(crate::devices::parse_windows_json(&out, &adapter.name))
+}

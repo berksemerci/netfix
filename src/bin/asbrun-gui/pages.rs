@@ -26,6 +26,7 @@ pub fn page(p: Page) -> Element {
         Page::Ping => rsx! { PingPage {} },
         Page::Bench => rsx! { Bench {} },
         Page::Hosts => rsx! { HostsPage {} },
+        Page::Devices => rsx! { Devices {} },
         Page::Dns => rsx! { Dns {} },
         Page::Proxy => rsx! { Proxy {} },
         Page::Profiles => rsx! { Profiles {} },
@@ -1029,6 +1030,106 @@ fn BenchResults(r: Vec<asbrun::dnsbench::Outcome>) -> Element {
                 "Each server is asked for 10 popular sites three times. \"Typical\" is the middle time; \"first lookup\" is the first round, before the server could cache the names. Only these names are sent, and only when you run the test.",
                 "Her sunucuya 10 yaygın site üçer kez sorulur. \"Tipik\" ortanca süredir; \"ilk sorgu\", sunucu adları önbelleğe almadan önceki ilk turdur. Yalnızca bu adlar ve yalnızca testi başlattığınızda gönderilir.",
             )}
+        }
+    }
+}
+
+// ------------------------------------------------------------------ Local devices
+
+#[component]
+fn Devices() -> Element {
+    use asbrun::devices::{state_text, State};
+    let ui = use_ui();
+    let p = ui.pal();
+    use_hook(move || {
+        if ui.devices.peek().is_none() {
+            ui.load_devices();
+        }
+    });
+    let loading = *ui.devices_loading.read();
+    let at = ui.devices_at.read().clone();
+    let state = ui.devices.read().clone();
+    rsx! {
+        Head {
+            title: ts("Local devices", "Yerel cihazlar").to_string(),
+            sub: ts("See what else is on your network.", "Ağınızda başka nelerin olduğunu görün.").to_string(),
+            if let Some(at) = at {
+                span { class: "note", style: "margin-bottom:9px", {t!("Updated {at}", "Güncellendi {at}")} }
+            }
+            button { class: btn("btn", loading), onclick: move |_| ui.load_devices(),
+                Icon { name: "refresh", color: p.text.to_string(), size: 15, weight: 2.0 }
+                {ts("Refresh", "Yenile")}
+            }
+        }
+        div { class: "content",
+            match state {
+                None => rsx! { div { class: "empty", div { class: "t", {ts("Reading the device list…", "Cihaz listesi okunuyor…")} } } },
+                Some(Err(e)) => rsx! {
+                    div { class: "empty",
+                        div { class: "t", {ts("Couldn't read the local devices", "Yerel cihazlar okunamadı")} }
+                        div { class: "mono", style: "max-width:560px", "{e}" }
+                    }
+                },
+                Some(Ok(lan)) => {
+                    let total = lan.devices.len();
+                    let active = lan.active();
+                    let router = lan.router().map(|d| (d.ip.to_string(), d.state));
+                    let kind = asbrun::adapters::kind_name(lan.kind, false);
+                    let report = asbrun::devices::report(&lan);
+                    rsx! {
+                        div { class: "stats",
+                            div { class: "stat", div { class: "k", {ts("Network", "Ağ")} } div { class: "v", "{lan.network}" } div { class: "s", {if lan.adapter == kind { lan.adapter.clone() } else { format!("{} · {kind}", lan.adapter) }} } }
+                            div { class: "stat", div { class: "k", {ts("Devices seen", "Görülen cihaz")} } div { class: "v", "{total}" }
+                                div { class: "s", {t!("{active} active now", "{active} tanesi şu an etkin")} } }
+                            div { class: "stat", div { class: "k", {ts("Router", "Modem")} }
+                                div { class: "v mono", {router.as_ref().map(|r| r.0.clone()).unwrap_or_else(|| "—".into())} }
+                                div { class: "s", {match router.map(|r| r.1) {
+                                    Some(State::Active) => ts("answering", "yanıt veriyor"),
+                                    Some(_) => ts("seen", "görüldü"),
+                                    None => ts("not in the list", "listede yok"),
+                                }} }
+                            }
+                        }
+                        div { class: "group devlist",
+                            div { class: "row hd",
+                                span { class: "ip", {ts("Address", "Adres")} }
+                                span { class: "grow", {ts("Name", "Ad")} }
+                                span { class: "mac", {ts("MAC address", "MAC adresi")} }
+                                span { class: "st", {ts("State", "Durum")} }
+                            }
+                            for d in lan.devices.iter() {
+                                div { key: "{d.ip}", class: if d.state == State::Seen { "row dim" } else { "row" },
+                                    span { class: "ip mono", "{d.ip}" }
+                                    span { class: "grow", style: "display:flex;align-items:center;gap:8px;min-width:0",
+                                        span { class: if d.name.is_some() || d.is_self { "lbl ell" } else { "val ell" },
+                                            {if d.is_self { ts("This computer", "Bu bilgisayar").to_string() } else { d.name.clone().unwrap_or_else(|| ts("No name", "Adsız").to_string()) }}
+                                        }
+                                        if d.is_router { span { class: "tag", {ts("Router", "Modem")} } }
+                                        if d.is_self { span { class: "tag line", {ts("You", "Siz")} } }
+                                    }
+                                    span { class: "mac",
+                                        span { class: "mono val", {d.mac.clone().unwrap_or_else(|| "—".into())} }
+                                        if d.private_mac() && !d.is_self { span { class: "val pm", {ts("private", "gizli")} } }
+                                    }
+                                    span { class: "st val", {if d.is_self { "—" } else { state_text(d.state) }} }
+                                }
+                            }
+                        }
+                        div { style: "display:flex;gap:12px;align-items:flex-start",
+                            p { class: "note grow", style: "flex:1",
+                                {ts(
+                                    "This list comes from your computer's memory of devices it talked to recently (the neighbor table); Asbrun doesn't scan the network, so sleeping devices may be missing. Names are asked from your router. \"Private\" means the device hides its hardware address, as phones do by default.",
+                                    "Bu liste, bilgisayarınızın yakın zamanda iletişim kurduğu cihazları tuttuğu komşu tablosundan gelir; Asbrun ağı taramaz, bu yüzden uykudaki cihazlar eksik olabilir. Adlar modeminize sorulur. \"Gizli\", cihazın donanım adresini sakladığı anlamına gelir; telefonlar varsayılan olarak bunu yapar.",
+                                )}
+                            }
+                            button { class: "btn sm", style: "flex:none", onclick: move |_| ui.copy(report.clone()),
+                                Icon { name: "copy", color: p.text.to_string(), size: 14, weight: 2.0 }
+                                {ts("Copy list", "Listeyi kopyala")}
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

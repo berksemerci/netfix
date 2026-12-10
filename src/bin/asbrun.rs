@@ -71,6 +71,8 @@ enum Cmd {
         /// Host name or IPv4 address
         target: String,
     },
+    /// List devices this computer has seen on the local network (no scan)
+    Devices,
     /// List the entries of the hosts file (edit them in the app)
     Hosts,
     /// List network adapters with their addresses, MAC, MTU, gateway and DNS
@@ -104,7 +106,7 @@ impl Cmd {
             Cmd::ProxyClear => Action::ClearProxy,
             Cmd::Status => Action::Status,
             Cmd::Restore => Action::RestoreBackup,
-            Cmd::Wifi | Cmd::Adapters { .. } | Cmd::Ping { .. } | Cmd::Trace { .. } | Cmd::DnsBench | Cmd::Hosts | Cmd::Backup | Cmd::About | Cmd::Licenses => return None,
+            Cmd::Wifi | Cmd::Adapters { .. } | Cmd::Ping { .. } | Cmd::Trace { .. } | Cmd::DnsBench | Cmd::Hosts | Cmd::Devices | Cmd::Backup | Cmd::About | Cmd::Licenses => return None,
         })
     }
 }
@@ -295,6 +297,10 @@ fn main() {
         Cmd::Ping { target, count } => return ping_command(&target, count as usize),
         Cmd::Trace { target } => return trace_command(&target),
         Cmd::DnsBench => return dns_bench_command(),
+        Cmd::Devices => match asbrun::devices::scan() {
+            Ok(lan) => return print_out(&asbrun::devices::report(&lan)),
+            Err(e) => fail(format!("{e:#}")),
+        },
         Cmd::Hosts => {
             let path = asbrun::hosts::path();
             match asbrun::hosts::load(&path) {
