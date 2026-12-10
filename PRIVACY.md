@@ -1,6 +1,6 @@
 # Privacy Policy
 
-_Last updated: 9 December 2026 · applies to Asbrun 0.8.0 and later (named NetFix before 0.8.0)_
+_Last updated: 10 December 2026 · applies to Asbrun 0.8.0 and later (named NetFix before 0.8.0)_
 
 Asbrun is a desktop and command-line tool that works entirely on your own computer. This policy
 explains what it does, and doesn't do, with your data.
@@ -55,10 +55,22 @@ Before its first change to the **hosts file**, Asbrun copies it to `hosts.asbrun
 it (`C:\Windows\System32\drivers\etc` on Windows, `/etc` on macOS and Linux), so you can restore it
 from the Hosts file page. Delete that file to remove it; Asbrun never sends it anywhere.
 
+**Usage and history (off unless you turn it on).** On the *Usage* or *History* page you can turn on
+saved history. Asbrun then keeps `history.json` in the same folder, with:
+
+- download and upload byte totals per hour for each network adapter, counted from the adapters'
+  own counters once a minute, and only while Asbrun is open. No apps, websites or addresses;
+- the reports of the checks and repairs you run, the same text as the Activity log. These can
+  contain your local IP addresses, DNS servers and host names you pinged. Wi-Fi scans are not saved,
+  because they list other people's networks.
+
+Entries older than 90 days are removed. *Delete history* empties the file; *Turn off* stops saving
+and deletes it. It never leaves your computer.
+
 Versions before 0.8.0 used a `netfix` folder in the same place; Asbrun moves it to the new folder on first start.
 
 Delete that folder to remove all of this. Asbrun writes no log files. The activity log in the app is kept
-in memory only.
+in memory only, unless you turned on saved history (above).
 
 The proxy feature, by design, writes the settings you choose into your system's configuration:
 
@@ -105,5 +117,10 @@ Questions or concerns: open an issue at <https://github.com/berksemerci/netfix/i
   alınan orijinal ayar yedeği (`network-backup.json`) saklanır (yukarıdaki klasörler).
 - Hosts dosyasında ilk değişiklikten önce dosyanın bir kopyası yanına `hosts.asbrun-original` adıyla
   kaydedilir; Hosts dosyası sayfasından geri yüklenebilir.
-  Günlük dosyası yazılmaz.
+- Kullanım ve Geçmiş kaydı siz açmadıkça kapalıdır. Açarsanız aynı klasördeki `history.json` dosyasında
+  bağdaştırıcı başına saatlik indirme/yükleme toplamları (yalnızca Asbrun açıkken, dakikada bir) ve
+  çalıştırdığınız kontrol ve onarımların raporları tutulur. Raporlarda yerel IP adresleri, DNS
+  sunucuları ve ping attığınız adresler bulunabilir. Uygulama ve site bilgisi tutulmaz; Wi-Fi
+  taramaları kaydedilmez. 90 günden eski kayıtlar silinir. *Kapat* kaydı durdurur ve dosyayı siler.
+- Bunun dışında günlük dosyası yazılmaz.
 - Sorular için: <https://github.com/berksemerci/netfix/issues>

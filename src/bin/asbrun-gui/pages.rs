@@ -29,6 +29,7 @@ pub fn page(p: Page) -> Element {
         Page::Devices => rsx! { Devices {} },
         Page::Ethernet => rsx! { EthernetPage {} },
         Page::Live => rsx! { LivePage {} },
+        Page::Usage => rsx! { UsagePage {} },
         Page::Dns => rsx! { Dns {} },
         Page::Proxy => rsx! { Proxy {} },
         Page::Profiles => rsx! { Profiles {} },
@@ -127,13 +128,6 @@ fn planned(p: Page) -> (&'static str, Vec<(&'static str, &'static str)>) {
             vec![
                 f("Application network monitor", "Uygulama ağ izleyici", "Traffic per app.", "Uygulama başına trafik."),
                 f("Connection viewer", "Bağlantı görüntüleyici", "Open connections with addresses and ports.", "Açık bağlantılar, adresler ve portlar."),
-            ],
-        ),
-        Page::Usage => (
-            ts("Keep data use and bandwidth under control.", "Veri kullanımını ve bant genişliğini kontrol altında tutun."),
-            vec![
-                f("Data usage manager", "Veri kullanım yöneticisi", "Daily and monthly totals, with limits.", "Günlük ve aylık toplamlar, limitlerle."),
-                f("Bandwidth limiter", "Bant genişliği sınırlayıcı", "Cap the speed of chosen apps.", "Seçilen uygulamaların hızını sınırlayın."),
             ],
         ),
         Page::History => (
@@ -1028,6 +1022,170 @@ fn BenchResults(r: Vec<asbrun::dnsbench::Outcome>) -> Element {
                 "Each server is asked for 10 popular sites three times. \"Typical\" is the middle time; \"first lookup\" is the first round, before the server could cache the names. Only these names are sent, and only when you run the test.",
                 "Her sunucuya 10 yaygın site üçer kez sorulur. \"Tipik\" ortanca süredir; \"ilk sorgu\", sunucu adları önbelleğe almadan önceki ilk turdur. Yalnızca bu adlar ve yalnızca testi başlattığınızda gönderilir.",
             )}
+        }
+    }
+}
+
+// ------------------------------------------------------------------ Usage / History (saved history)
+
+/// Shown on Usage and History while saving is off.
+#[component]
+fn HistoryOff(what: String) -> Element {
+    let ui = use_ui();
+    rsx! {
+        div { class: "band soft",
+            div { class: "grow",
+                div { class: "t", "{what}" }
+                div { class: "d",
+                    {ts(
+                        "Turn it on to keep, on this computer only: hourly download and upload totals per adapter, and the reports of the checks and repairs you run. No apps, sites or Wi-Fi networks. Kept 90 days, counted only while Asbrun is open.",
+                        "Açarsanız yalnızca bu bilgisayarda şunlar tutulur: bağdaştırıcı başına saatlik indirme ve yükleme toplamları ve çalıştırdığınız kontrol ve onarımların raporları. Uygulamalar, siteler ve Wi-Fi ağları tutulmaz. 90 gün saklanır, yalnızca Asbrun açıkken sayılır.",
+                    )}
+                }
+            }
+            button { class: "btn pri", onclick: move |_| ui.set_history(true), {ts("Turn on", "Aç")} }
+        }
+    }
+}
+
+/// "Turn off" / "Delete history" with an inline confirmation.
+#[component]
+fn HistoryControls() -> Element {
+    let ui = use_ui();
+    let mut confirm = use_signal(|| None::<bool>);
+    rsx! {
+        div { style: "display:flex;justify-content:space-between;align-items:center;gap:12px",
+            span { class: "note",
+                {match confirm() {
+                    Some(true) => ts("Turn off and delete everything saved so far?", "Kapatılsın ve şimdiye kadar kaydedilenlerin hepsi silinsin mi?"),
+                    Some(false) => ts("Delete everything saved so far? Saving stays on.", "Şimdiye kadar kaydedilenlerin hepsi silinsin mi? Kayıt açık kalır."),
+                    None => ts("Saved on this computer only, for 90 days. Counted while Asbrun is open.", "Yalnızca bu bilgisayarda, 90 gün saklanır. Asbrun açıkken sayılır."),
+                }}
+            }
+            div { style: "display:flex;gap:8px;flex:none",
+                if let Some(off) = confirm() {
+                    button { class: "btn sm ghost", onclick: move |_| confirm.set(None), {ts("Cancel", "Vazgeç")} }
+                    button { class: "btn sm pri", onclick: move |_| { if off { ui.set_history(false) } else { ui.clear_history() } confirm.set(None); },
+                        {if off { ts("Turn off and delete", "Kapat ve sil") } else { ts("Delete", "Sil") }}
+                    }
+                } else {
+                    button { class: "btn sm", onclick: move |_| confirm.set(Some(true)), {ts("Turn off", "Kapat")} }
+                    button { class: "btn sm", onclick: move |_| confirm.set(Some(false)), {ts("Delete history", "Geçmişi sil")} }
+                }
+            }
+        }
+    }
+}
+
+fn weekday(date: &str) -> String {
+    use chrono::Datelike;
+    let Ok(d) = chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d") else { return date.to_string() };
+    let i = d.weekday().num_days_from_monday() as usize;
+    let en = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    let tr = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"];
+    ts(en[i], tr[i]).to_string()
+}
+
+#[component]
+fn UsagePage() -> Element {
+    use asbrun::history;
+    use asbrun::live::fmt_bytes;
+    let ui = use_ui();
+    let mut range = use_signal(|| 1usize);
+    let _ = ui.history_rev.read();
+    let on = history::enabled();
+    // Refresh while open: the recorder adds a minute at a time.
+    use_hook(move || {
+        spawn(async move {
+            loop {
+                crate::worker::sleep(std::time::Duration::from_secs(60)).await;
+                let mut rev = ui.history_rev;
+                *rev.write() += 1;
+            }
+        });
+    });
+    let store = history::snapshot();
+    let r = range();
+    let days = [1i64, 7, 30][r];
+    let from = history::day(days - 1);
+    // (label, rx, tx) per bar.
+    let bars: Vec<(String, u64, u64)> = if r == 0 {
+        store.by_hour(&from).iter().enumerate().map(|(h, v)| (if h % 6 == 0 { format!("{h:02}") } else { String::new() }, v.0, v.1)).collect()
+    } else {
+        let m = store.by_day(&from);
+        (0..days)
+            .rev()
+            .map(|i| {
+                let d = history::day(i);
+                let v = m.get(&d).copied().unwrap_or((0, 0));
+                let label = if days == 7 { weekday(&d) } else if i % 5 == 0 { d[8..].to_string() } else { String::new() };
+                (label, v.0, v.1)
+            })
+            .collect()
+    };
+    let rx: u64 = bars.iter().map(|b| b.1).sum();
+    let tx: u64 = bars.iter().map(|b| b.2).sum();
+    let peak = bars.iter().enumerate().max_by_key(|(_, b)| b.1 + b.2).filter(|(_, b)| b.1 + b.2 > 0);
+    let (peak_k, peak_v, peak_s) = match peak {
+        Some((i, b)) if r == 0 => (ts("Busiest hour", "En yoğun saat"), format!("{i:02}:00"), fmt_bytes((b.1 + b.2) as f64)),
+        Some((i, b)) => {
+            let d = history::day(days - 1 - i as i64);
+            (ts("Busiest day", "En yoğun gün"), if days == 7 { weekday(&d) } else { format!("{} {}", weekday(&d), &d[8..]) }, fmt_bytes((b.1 + b.2) as f64))
+        }
+        None => (ts("Busiest day", "En yoğun gün"), "—".to_string(), String::new()),
+    };
+    let max = bars.iter().map(|b| b.1 + b.2).max().unwrap_or(0).max(1);
+    let adapters = store.by_adapter(&from);
+    let ranges = vec![ts("Today", "Bugün").to_string(), ts("7 days", "7 gün").to_string(), ts("30 days", "30 gün").to_string()];
+    rsx! {
+        Head {
+            title: ts("Usage", "Kullanım").to_string(),
+            sub: ts("How much data your adapters moved, by day.", "Bağdaştırıcılarınızın gün gün ne kadar veri aktardığı.").to_string(),
+            if on {
+                Seg { items: ranges, on: r, onpick: move |i| range.set(i) }
+            }
+        }
+        div { class: "content",
+            if !on {
+                HistoryOff { what: ts("Usage history is off", "Kullanım geçmişi kapalı").to_string() }
+            } else {
+                div { class: "stats",
+                    div { class: "stat", div { class: "k", {ts("↓ Downloaded", "↓ İndirilen")} } div { class: "v big", {fmt_bytes(rx as f64)} } }
+                    div { class: "stat", div { class: "k", {ts("↑ Uploaded", "↑ Yüklenen")} } div { class: "v big", {fmt_bytes(tx as f64)} } }
+                    div { class: "stat", div { class: "k", "{peak_k}" } div { class: "v big", "{peak_v}" } div { class: "s", "{peak_s}" } }
+                }
+                div { class: "group usage",
+                    if rx + tx == 0 {
+                        div { class: "empty", style: "height:120px;flex:none",
+                            div { {ts("Nothing counted yet for this period. Asbrun adds traffic every minute while it's open.", "Bu dönem için henüz bir şey sayılmadı. Asbrun açıkken her dakika trafiği ekler.")} }
+                        }
+                    } else {
+                        div { class: "bars",
+                            for (i, b) in bars.iter().enumerate() {
+                                div { key: "{i}", class: "bar",
+                                    div { class: "fill", style: "height:{(b.1 + b.2) as f64 * 100.0 / max as f64:.1}%" }
+                                }
+                            }
+                        }
+                        div { class: "bars labels",
+                            for (i, b) in bars.iter().enumerate() {
+                                span { key: "{i}", class: "bar", "{b.0}" }
+                            }
+                        }
+                    }
+                }
+                if !adapters.is_empty() {
+                    div { class: "group",
+                        for (name, arx, atx) in adapters {
+                            div { key: "{name}", class: "row",
+                                span { class: "grow", "{name}" }
+                                span { class: "val", {format!("{} ↓ · {} ↑", fmt_bytes(arx as f64), fmt_bytes(atx as f64))} }
+                            }
+                        }
+                    }
+                }
+                HistoryControls {}
+            }
         }
     }
 }

@@ -113,6 +113,11 @@ pub fn parse_netstat_ib(out: &str) -> Vec<Counter> {
 
 // ------------------------------------------------------------------ reading
 
+/// Reads all adapters' byte counters once.
+pub fn read_once() -> Result<Vec<Counter>> {
+    sys::read()
+}
+
 /// Calls `on` with a snapshot about once a second until `cancel` is set or
 /// `on` returns false. Blocks; run it on its own thread.
 pub fn watch(cancel: &AtomicBool, on: &mut dyn FnMut(Snapshot) -> bool) -> Result<()> {
@@ -125,6 +130,12 @@ mod sys {
     use crate::cmd::command;
     use std::io::{BufRead, BufReader};
     use std::process::Stdio;
+
+    pub fn read() -> Result<Vec<Counter>> {
+        const SCRIPT: &str = "[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false; foreach ($s in @(Get-NetAdapterStatistics -ErrorAction SilentlyContinue)) { [Console]::Out.WriteLine([string]$s.Name + [char]9 + [string]$s.ReceivedBytes + [char]9 + [string]$s.SentBytes) }";
+        let out = crate::cmd::run("powershell", &["-NoProfile", "-NonInteractive", "-Command", SCRIPT])?;
+        Ok(out.lines().filter_map(parse_tab_line).collect())
+    }
 
     pub fn watch(cancel: &AtomicBool, on: &mut dyn FnMut(Snapshot) -> bool) -> Result<()> {
         // Exits on its own when the pipe closes or Asbrun's process is gone.
@@ -176,7 +187,7 @@ mod sys {
     use std::time::Duration;
 
     #[cfg(target_os = "linux")]
-    fn read() -> Result<Vec<Counter>> {
+    pub fn read() -> Result<Vec<Counter>> {
         let mut out = Vec::new();
         for e in std::fs::read_dir("/sys/class/net")?.flatten() {
             let p = e.path().join("statistics");
@@ -189,7 +200,7 @@ mod sys {
     }
 
     #[cfg(target_os = "macos")]
-    fn read() -> Result<Vec<Counter>> {
+    pub fn read() -> Result<Vec<Counter>> {
         Ok(parse_netstat_ib(&crate::cmd::run("netstat", &["-ibn"])?))
     }
 

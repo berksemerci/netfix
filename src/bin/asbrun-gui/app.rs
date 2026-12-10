@@ -1,6 +1,7 @@
 //! App state, the window shell (title bar, sidebar, page area) and the
 //! background job runner shared by all pages.
 
+use asbrun::history::Kind as HistKind;
 use crate::icons::{Glyph, Icon, Logo};
 use crate::pages;
 use crate::shell::WindowCtl;
@@ -57,7 +58,7 @@ impl Page {
             Page::Privacy => ts("Privacy check", "Gizlilik kontrolü"),
             Page::Live => ts("Live monitor", "Canlı izleme"),
             Page::Apps => ts("Apps & connections", "Uygulamalar"),
-            Page::Usage => ts("Usage & limits", "Kullanım ve limit"),
+            Page::Usage => ts("Usage", "Kullanım"),
             Page::History => ts("History", "Geçmiş"),
             Page::Wifi => "Wi-Fi",
             Page::Ethernet => "Ethernet",
@@ -243,6 +244,8 @@ pub struct Ui {
     /// Counter changes of the last 10-second watch: (adapter name, change).
     pub ethernet_watch: Signal<Option<(String, asbrun::ethernet::Counters)>>,
     pub ethernet_watching: Signal<bool>,
+    /// Bumped when the saved history changes (Usage, History pages).
+    pub history_rev: Signal<u64>,
     pub probe: Signal<ProbeState>,
     /// Bumped after a hosts file save or restore, so the page reads it again.
     pub hosts_rev: Signal<u64>,
@@ -313,8 +316,36 @@ impl Ui {
         });
     }
 
-    pub fn push_log(mut self, title: String, ok: bool, detail: String) {
-        self.log.write().push(LogEntry { time: now(), title, ok, detail: clean(&detail) });
+    /// Adds to the Activity log, and to the saved history when it is on.
+    pub fn push_log(mut self, kind: HistKind, title: String, ok: bool, detail: String) {
+        let detail = clean(&detail);
+        if kind != HistKind::Private && asbrun::history::enabled() {
+            let (t, d) = (title.clone(), detail.clone());
+            spawn(async move {
+                let _ = worker::blocking(move || asbrun::history::add_event(kind, &t, ok, &d)).await;
+                *self.history_rev.write() += 1;
+            });
+        }
+        self.log.write().push(LogEntry { time: now(), title, ok, detail });
+    }
+
+    /// Turns saved history on or off (off deletes it).
+    pub fn set_history(mut self, on: bool) {
+        spawn(async move {
+            let _ = worker::blocking(move || {
+                asbrun::history::set_enabled(on);
+                asbrun::history::start_recording();
+            })
+            .await;
+            *self.history_rev.write() += 1;
+        });
+    }
+
+    pub fn clear_history(mut self) {
+        spawn(async move {
+            let _ = worker::blocking(asbrun::history::clear).await;
+            *self.history_rev.write() += 1;
+        });
     }
 
     /// Runs blocking work as the one current job: logs it, shows a toast and
@@ -336,7 +367,7 @@ impl Ui {
             } else {
                 t!("{title} failed.", "{title} başarısız oldu.")
             };
-            self.push_log(title, ok, result.unwrap_or_else(|e| e));
+            self.push_log(HistKind::Repair, title, ok, result.unwrap_or_else(|e| e));
             self.notify(ok, text);
             self.refresh_current();
         });
@@ -381,12 +412,12 @@ impl Ui {
                 Ok((current, checks)) => {
                     let problems = checks.iter().filter(|c| c.state == asbrun::diagnose::State::Problem).count();
                     let detail = checks.iter().map(|c| format!("{:?}  {} — {}", c.state, c.title, c.detail)).collect::<Vec<_>>().join("\n");
-                    self.push_log(t!("Smart repair checks: {problems} problems", "Akıllı onarım kontrolleri: {problems} sorun"), true, detail);
+                    self.push_log(HistKind::Test, t!("Smart repair checks: {problems} problems", "Akıllı onarım kontrolleri: {problems} sorun"), true, detail);
                     self.current.set(Some(current));
                     self.checks.set(Some(checks));
                     self.checked_at.set(Some(now()));
                 }
-                Err(e) => self.push_log(ts("Smart repair checks", "Akıllı onarım kontrolleri").into(), false, e),
+                Err(e) => self.push_log(HistKind::Test, ts("Smart repair checks", "Akıllı onarım kontrolleri").into(), false, e),
             }
         });
     }
@@ -427,16 +458,16 @@ impl Ui {
             let state = match got {
                 Ok(Some(scan)) => {
                     let rec = asbrun::wifi::recommend(&scan);
-                    self.push_log(title, true, asbrun::wifi::report(&scan, &rec));
+                    self.push_log(HistKind::Private, title, true, asbrun::wifi::report(&scan, &rec));
                     WifiState::Ready(Box::new(scan))
                 }
                 Ok(None) => {
-                    self.push_log(title, true, ts("No Wi-Fi adapter found on this device.", "Bu cihazda Wi-Fi bağdaştırıcısı bulunamadı.").into());
+                    self.push_log(HistKind::Private, title, true, ts("No Wi-Fi adapter found on this device.", "Bu cihazda Wi-Fi bağdaştırıcısı bulunamadı.").into());
                     WifiState::NoAdapter
                 }
                 Err(e) => {
                     let e = clean(&e);
-                    self.push_log(title, false, e.clone());
+                    self.push_log(HistKind::Private, title, false, e.clone());
                     WifiState::Error(e)
                 }
             };
@@ -529,7 +560,7 @@ impl Ui {
                 if done {
                     self.probe_cancel.set(None);
                     let (title, ok, text) = probe_log(kind, &snap);
-                    self.push_log(title, ok, text);
+                    self.push_log(HistKind::Test, title, ok, text);
                     break;
                 }
             }
@@ -597,7 +628,7 @@ impl Ui {
                         match res {
                             Ok(_) if stopped => self.bench.with_mut(|b| b.running = false),
                             Ok(v) => {
-                                self.push_log(title, true, asbrun::dnsbench::report(&v));
+                                self.push_log(HistKind::Test, title, true, asbrun::dnsbench::report(&v));
                                 self.bench.with_mut(|b| {
                                     b.running = false;
                                     b.results = Some(v);
@@ -606,7 +637,7 @@ impl Ui {
                             }
                             Err(e) => {
                                 let e = clean(&e);
-                                self.push_log(title, false, e.clone());
+                                self.push_log(HistKind::Test, title, false, e.clone());
                                 self.bench.with_mut(|b| {
                                     b.running = false;
                                     b.error = Some(e);
@@ -654,7 +685,7 @@ impl Ui {
             .and_then(|r| r);
             self.busy.set(None);
             let ok = result.is_ok();
-            self.push_log(title.to_string(), ok, result.unwrap_or_else(|e| e));
+            self.push_log(HistKind::Repair, title.to_string(), ok, result.unwrap_or_else(|e| e));
             self.notify(ok, if ok { t!("{title}: done.", "{title} tamamlandı.") } else { t!("{title} failed.", "{title} başarısız oldu.") });
             *self.hosts_rev.write() += 1;
         });
@@ -719,7 +750,7 @@ impl Ui {
             let find = |r: &Result<Vec<asbrun::ethernet::Link>, String>| r.as_ref().ok().and_then(|v| v.iter().find(|l| l.name == name).cloned());
             if let (Some(b), Some(a)) = (find(&before), find(&after)) {
                 let diff = a.counters.since(&b.counters);
-                self.push_log(ts("Ethernet check", "Ethernet kontrolü").to_string(), true, asbrun::ethernet::report(&a, Some(&diff)));
+                self.push_log(HistKind::Test, ts("Ethernet check", "Ethernet kontrolü").to_string(), true, asbrun::ethernet::report(&a, Some(&diff)));
                 self.ethernet_watch.set(Some((name, diff)));
             }
             self.ethernet.set(Some(after));
@@ -886,6 +917,11 @@ pub fn root() -> Element {
     let ui = use_context_provider(|| {
         let theme = dev_var("ASBRUN_DEV_THEME").and_then(|v| ThemeChoice::from_code(&v)).unwrap_or_else(ThemeChoice::load);
         let page = dev_var("ASBRUN_DEV_PAGE").and_then(|k| Page::from_key(&k)).unwrap_or(Page::Overview);
+        if screenshot_mode() {
+            asbrun::history::use_sample_data();
+        } else {
+            asbrun::history::start_recording();
+        }
         Ui {
             page: Signal::new(page),
             theme: Signal::new(theme),
@@ -914,6 +950,7 @@ pub fn root() -> Element {
             ethernet_at: Signal::new(None),
             ethernet_watch: Signal::new(None),
             ethernet_watching: Signal::new(false),
+            history_rev: Signal::new(0),
             probe: Signal::new(ProbeState::default()),
             hosts_rev: Signal::new(0),
             bench: Signal::new(BenchState::default()),

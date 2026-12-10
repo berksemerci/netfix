@@ -131,6 +131,12 @@ input { font-family: inherit; }
 .ethtab .row.hd { font-size: 12px; color: var(--faint); min-height: 32px; }
 .ethtab .num { width: 130px; flex: none; text-align: right; }
 .stat .v.big { font-size: 20px; }
+.usage { padding: 14px 16px 10px; }
+.usage .bars { display: flex; align-items: flex-end; gap: 4px; height: 120px; }
+.usage .bars.labels { height: auto; margin-top: 4px; }
+.usage .bar { flex: 1; min-width: 0; height: 100%; display: flex; align-items: flex-end; justify-content: center; }
+.usage .bars.labels .bar { height: auto; justify-content: center; font-size: 10.5px; color: var(--faint); }
+.usage .fill { width: 100%; max-width: 36px; min-height: 2px; background: var(--text); border-radius: 3px 3px 0 0; }
 .copyable { display: flex; align-items: center; gap: 6px; cursor: default; }
 .copyable:hover { color: var(--text); }
 .mono { font-family: 'Cascadia Mono', Consolas, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 12.5px; }

@@ -44,6 +44,7 @@ manage the system proxy and find the clearest Wi-Fi channel for your router.
 | 📶 **Wi-Fi channel advisor** | Scans nearby networks, scores every channel by interference and tells you which channel to set on your router. |
 | 🏁 **DNS benchmark** | Times your current DNS server against Google, Cloudflare and OpenDNS from where you are, and offers to switch only when the gain is clear. |
 | 🏓 **Ping & traceroute** | Delay, jitter and lost packets to any host, and every router on the way there, explained in plain words. |
+| 📊 **Usage** | Download and upload per day or hour and per adapter. Off until you turn it on; then saved on this computer only, for 90 days. |
 | 📈 **Live monitor** | Download and upload speed per adapter, a 60-second graph, peak and total. Kept in memory only, nothing is saved. |
 | 🔌 **Ethernet check** | Link speed, duplex and error counters, with a 10-second watch, and plain advice when a cable is likely to blame. |
 | 🏠 **Local devices** | The devices your computer has seen on your network, with names from your router and private-MAC hints. No network scan. |
@@ -182,7 +183,7 @@ Add `--lang tr` to any command for Turkish output.
 
 ## Privacy & open source
 
-- **No data leaves your computer.** Asbrun has no telemetry, analytics or update check, and makes no network requests in the background. Only the Smart repair checks, when you run them, connect to `1.1.1.1`, `8.8.8.8` and `example.com` to test your connection, ping/traceroute send packets only to the host you choose, and the DNS benchmark looks up 10 popular sites at the DNS servers it compares. Wi-Fi scan results stay in memory. See the [Privacy Policy](PRIVACY.md).
+- **No data leaves your computer.** Asbrun has no telemetry, analytics or update check, and makes no network requests in the background. Only the Smart repair checks, when you run them, connect to `1.1.1.1`, `8.8.8.8` and `example.com` to test your connection, ping/traceroute send packets only to the host you choose, and the DNS benchmark looks up 10 popular sites at the DNS servers it compares. Wi-Fi scan results stay in memory. Usage and History are saved only if you turn them on, on your computer only. See the [Privacy Policy](PRIVACY.md).
 - **Free and open source** under the [MIT License](LICENSE).
 - **Third-party licenses:** every package ships the licenses of all bundled third-party software ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)). You can read them in three places:
   - in the app under **About › Open source licenses**;
