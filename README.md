@@ -44,6 +44,7 @@ manage the system proxy and find the clearest Wi-Fi channel for your router.
 | 📶 **Wi-Fi channel advisor** | Scans nearby networks, scores every channel by interference and tells you which channel to set on your router. |
 | 🏁 **DNS benchmark** | Times your current DNS server against Google, Cloudflare and OpenDNS from where you are, and offers to switch only when the gain is clear. |
 | 🏓 **Ping & traceroute** | Delay, jitter and lost packets to any host, and every router on the way there, explained in plain words. |
+| 🔌 **Ethernet check** | Link speed, duplex and error counters, with a 10-second watch, and plain advice when a cable is likely to blame. |
 | 🏠 **Local devices** | The devices your computer has seen on your network, with names from your router and private-MAC hints. No network scan. |
 | 📝 **Hosts file** | Add, turn off or remove hosts entries, with an original copy saved first. Comments and unknown lines are kept exactly as they are. |
 | 🧩 **Adapters** | Every network adapter with its status, speed, MAC address, MTU, IPv4/IPv6 addresses, gateway, DHCP lease and DNS servers. |
@@ -166,6 +167,7 @@ $ sudo asbrun wifi
 | `asbrun ping <host> [-n 20]` | Ping a host: delay, jitter, lost packets (no admin rights needed) |
 | `asbrun dns-bench` | Compare your DNS server with Google, Cloudflare and OpenDNS (no admin rights needed) |
 | `asbrun trace <host>` | Show the path (hops) to a host (no admin rights needed) |
+| `asbrun ethernet [--watch]` | Check the Ethernet cable: speed, duplex, error counters (no admin rights needed) |
 | `asbrun devices` | List devices your computer has seen on the local network (no scan, no admin rights needed) |
 | `asbrun hosts` | List the hosts file entries (edit them in the app) |
 | `asbrun adapters [--all]` | List network adapters: addresses, MAC, MTU, gateway, DNS (read-only, no admin rights needed) |

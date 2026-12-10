@@ -1354,3 +1354,19 @@ pub fn neighbors(adapter: &crate::adapters::Adapter) -> Result<Vec<crate::device
     let out = run("powershell", &["-NoProfile", "-NonInteractive", "-Command", SCRIPT])?;
     Ok(crate::devices::parse_windows_json(&out, &adapter.name))
 }
+
+/// Wired (802.3) physical adapters with link state and counters (read-only).
+pub fn ethernet_links() -> Result<Vec<crate::ethernet::Link>> {
+    const SCRIPT: &str = r#"$ErrorActionPreference = 'SilentlyContinue'
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+$out = New-Object System.Collections.Generic.List[object]
+foreach ($a in @(Get-NetAdapter -Physical | Where-Object { [string]$_.PhysicalMediaType -eq '802.3' })) {
+  $s = Get-NetAdapterStatistics -Name $a.Name
+  $out.Add([ordered]@{ name = [string]$a.Name; desc = [string]$a.InterfaceDescription; up = ([string]$a.Status -eq 'Up'); speed = [long]$a.Speed; full = [bool]$a.FullDuplex; mtu = [long]$a.MtuSize;
+    rxp = [long]($s.ReceivedUnicastPackets + $s.ReceivedMulticastPackets + $s.ReceivedBroadcastPackets); txp = [long]($s.SentUnicastPackets + $s.SentMulticastPackets + $s.SentBroadcastPackets);
+    rxe = [long]$s.ReceivedPacketErrors; txe = [long]$s.OutboundPacketErrors; rxd = [long]$s.ReceivedDiscardedPackets; txd = [long]$s.OutboundDiscardedPackets })
+}
+ConvertTo-Json -InputObject $out.ToArray() -Compress"#;
+    let out = run("powershell", &["-NoProfile", "-NonInteractive", "-Command", SCRIPT])?;
+    Ok(crate::ethernet::parse_windows_json(&out))
+}

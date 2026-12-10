@@ -236,6 +236,13 @@ pub struct Ui {
     pub devices: Signal<Option<Result<asbrun::devices::Lan, String>>>,
     pub devices_loading: Signal<bool>,
     pub devices_at: Signal<Option<String>>,
+    /// Wired adapters (Networks › Ethernet).
+    pub ethernet: Signal<Option<Result<Vec<asbrun::ethernet::Link>, String>>>,
+    pub ethernet_loading: Signal<bool>,
+    pub ethernet_at: Signal<Option<String>>,
+    /// Counter changes of the last 10-second watch: (adapter name, change).
+    pub ethernet_watch: Signal<Option<(String, asbrun::ethernet::Counters)>>,
+    pub ethernet_watching: Signal<bool>,
     pub probe: Signal<ProbeState>,
     /// Bumped after a hosts file save or restore, so the page reads it again.
     pub hosts_rev: Signal<u64>,
@@ -683,6 +690,44 @@ impl Ui {
         });
     }
 
+    /// Reads the wired adapters (read-only). A new read drops the last watch.
+    pub fn load_ethernet(mut self) {
+        if *self.ethernet_loading.peek() || *self.ethernet_watching.peek() {
+            return;
+        }
+        self.ethernet_loading.set(true);
+        spawn(async move {
+            let got = read_ethernet().await;
+            self.ethernet.set(Some(got));
+            self.ethernet_watch.set(None);
+            self.ethernet_at.set(Some(now()));
+            self.ethernet_loading.set(false);
+        });
+    }
+
+    /// Reads the counters of `name` twice, 10 seconds apart.
+    pub fn watch_ethernet(mut self, name: String) {
+        if *self.ethernet_watching.peek() {
+            return;
+        }
+        self.ethernet_watching.set(true);
+        self.ethernet_watch.set(None);
+        spawn(async move {
+            let before = read_ethernet().await;
+            worker::sleep(Duration::from_secs(if screenshot_mode() { 1 } else { 10 })).await;
+            let after = read_ethernet().await;
+            let find = |r: &Result<Vec<asbrun::ethernet::Link>, String>| r.as_ref().ok().and_then(|v| v.iter().find(|l| l.name == name).cloned());
+            if let (Some(b), Some(a)) = (find(&before), find(&after)) {
+                let diff = a.counters.since(&b.counters);
+                self.push_log(ts("Ethernet check", "Ethernet kontrolü").to_string(), true, asbrun::ethernet::report(&a, Some(&diff)));
+                self.ethernet_watch.set(Some((name, diff)));
+            }
+            self.ethernet.set(Some(after));
+            self.ethernet_at.set(Some(now()));
+            self.ethernet_watching.set(false);
+        });
+    }
+
     pub fn copy(self, text: String) {
         let ok = arboard::Clipboard::new().and_then(|mut c| c.set_text(text)).is_ok();
         self.notify(ok, if ok { ts("Copied.", "Kopyalandı.").into() } else { ts("Couldn't copy.", "Kopyalanamadı.").into() });
@@ -716,6 +761,24 @@ fn resolve_dark(choice: ThemeChoice, system_dark: bool) -> bool {
 }
 
 // ------------------------------------------------------------------ sample data (screenshots)
+
+async fn read_ethernet() -> Result<Vec<asbrun::ethernet::Link>, String> {
+    let demo = screenshot_mode();
+    worker::blocking(move || {
+        if demo {
+            let mut v = asbrun::ethernet::demo();
+            // Let a watch see some traffic.
+            let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+            v[0].counters.rx_packets += t % 100_000 * 12;
+            v[0].counters.tx_packets += t % 100_000 * 9;
+            return Ok(v);
+        }
+        asbrun::ethernet::read().map_err(|e| format!("{e:#}"))
+    })
+    .await
+    .and_then(|r| r)
+    .map_err(|e| clean(&e))
+}
 
 /// Activity log entry for a finished ping / traceroute.
 fn probe_log(kind: ProbeKind, r: &ProbeRun) -> (String, bool, String) {
@@ -846,6 +909,11 @@ pub fn root() -> Element {
             devices: Signal::new(None),
             devices_loading: Signal::new(false),
             devices_at: Signal::new(None),
+            ethernet: Signal::new(None),
+            ethernet_loading: Signal::new(false),
+            ethernet_at: Signal::new(None),
+            ethernet_watch: Signal::new(None),
+            ethernet_watching: Signal::new(false),
             probe: Signal::new(ProbeState::default()),
             hosts_rev: Signal::new(0),
             bench: Signal::new(BenchState::default()),

@@ -27,6 +27,7 @@ pub fn page(p: Page) -> Element {
         Page::Bench => rsx! { Bench {} },
         Page::Hosts => rsx! { HostsPage {} },
         Page::Devices => rsx! { Devices {} },
+        Page::Ethernet => rsx! { EthernetPage {} },
         Page::Dns => rsx! { Dns {} },
         Page::Proxy => rsx! { Proxy {} },
         Page::Profiles => rsx! { Profiles {} },
@@ -1030,6 +1031,142 @@ fn BenchResults(r: Vec<asbrun::dnsbench::Outcome>) -> Element {
                 "Each server is asked for 10 popular sites three times. \"Typical\" is the middle time; \"first lookup\" is the first round, before the server could cache the names. Only these names are sent, and only when you run the test.",
                 "Her sunucuya 10 yaygın site üçer kez sorulur. \"Tipik\" ortanca süredir; \"ilk sorgu\", sunucu adları önbelleğe almadan önceki ilk turdur. Yalnızca bu adlar ve yalnızca testi başlattığınızda gönderilir.",
             )}
+        }
+    }
+}
+
+// ------------------------------------------------------------------ Ethernet
+
+#[component]
+fn EthernetPage() -> Element {
+    use asbrun::ethernet::{findings, fmt_count, fmt_pct, verdict};
+    let ui = use_ui();
+    let p = ui.pal();
+    let mut picked = use_signal(|| 0usize);
+    use_hook(move || {
+        if ui.ethernet.peek().is_none() {
+            ui.load_ethernet();
+        }
+    });
+    let loading = *ui.ethernet_loading.read();
+    let watching = *ui.ethernet_watching.read();
+    let at = ui.ethernet_at.read().clone();
+    let state = ui.ethernet.read().clone();
+    let links = match &state {
+        Some(Ok(v)) => v.clone(),
+        _ => Vec::new(),
+    };
+    let names: Vec<String> = links.iter().map(|l| l.name.clone()).collect();
+    let idx = picked().min(links.len().saturating_sub(1));
+    rsx! {
+        Head {
+            title: "Ethernet".to_string(),
+            sub: ts("Check the cable connection.", "Kablo bağlantısını kontrol edin.").to_string(),
+            if names.len() > 1 {
+                Seg { items: names.clone(), on: idx, onpick: move |i| picked.set(i) }
+            }
+            if let Some(at) = at {
+                span { class: "note", style: "margin-bottom:9px", {t!("Updated {at}", "Güncellendi {at}")} }
+            }
+            button { class: btn("btn", loading || watching), onclick: move |_| ui.load_ethernet(),
+                Icon { name: "refresh", color: p.text.to_string(), size: 15, weight: 2.0 }
+                {ts("Refresh", "Yenile")}
+            }
+        }
+        div { class: "content",
+            match state {
+                None => rsx! { div { class: "empty", div { class: "t", {ts("Reading the Ethernet adapters…", "Ethernet bağdaştırıcıları okunuyor…")} } } },
+                Some(Err(e)) => rsx! {
+                    div { class: "empty",
+                        div { class: "t", {ts("Couldn't read the Ethernet adapters", "Ethernet bağdaştırıcıları okunamadı")} }
+                        div { class: "mono", style: "max-width:560px", "{e}" }
+                    }
+                },
+                Some(Ok(_)) if links.is_empty() => rsx! {
+                    div { class: "empty",
+                        Icon { name: "pulse", color: p.faint.to_string(), size: 30 }
+                        div { class: "t", {ts("No Ethernet adapter found", "Ethernet bağdaştırıcısı bulunamadı")} }
+                        div { {ts("This page checks wired connections. This device has no Ethernet port, or it is turned off.", "Bu sayfa kablolu bağlantıları kontrol eder. Bu cihazda Ethernet portu yok ya da kapalı.")} }
+                    }
+                },
+                Some(Ok(_)) => {
+                    let l = links[idx].clone();
+                    let watch = ui.ethernet_watch.read().clone().filter(|(n, _)| *n == l.name).map(|(_, c)| c);
+                    let f = findings(&l, watch.as_ref());
+                    let (headline, detail) = verdict(&l, &f, watch.is_some());
+                    let c = l.counters;
+                    let dash = || "—".to_string();
+                    let w = |v: fn(&asbrun::ethernet::Counters) -> u64| watch.as_ref().map(|c| fmt_count(v(c))).unwrap_or_else(dash);
+                    let name = l.name.clone();
+                    rsx! {
+                        div { class: "band soft",
+                            div { class: "grow", div { class: "t", "{headline}" } div { class: "d", "{detail}" } }
+                        }
+                        div { class: "stats",
+                            div { class: "stat", div { class: "k", {ts("Cable", "Kablo")} }
+                                div { class: "v", {if l.connected { ts("Connected", "Bağlı") } else { ts("Unplugged", "Takılı değil") }} }
+                                div { class: "s", {l.link_changes.map(|n| t!("{n} drop(s) since start-up", "açılıştan beri {n} kopma")).unwrap_or_default()} }
+                            }
+                            div { class: "stat", div { class: "k", {ts("Link speed", "Bağlantı hızı")} }
+                                div { class: "v", {l.speed_bps.filter(|_| l.connected).map(asbrun::adapters::format_speed).unwrap_or_else(dash)} }
+                                div { class: "s", {l.capable_bps().map(|c| t!("adapter max {}", "en çok {}", asbrun::adapters::format_speed(c))).unwrap_or_default()} }
+                            }
+                            div { class: "stat", div { class: "k", {ts("Duplex", "Çift yönlülük")} }
+                                div { class: "v", {match l.full_duplex.filter(|_| l.connected) { Some(true) => ts("Full", "Tam").to_string(), Some(false) => ts("Half", "Yarım").to_string(), None => dash() }} }
+                                div { class: "s", {match l.full_duplex.filter(|_| l.connected) { Some(true) => ts("both ways at once", "iki yön aynı anda"), Some(false) => ts("one way at a time", "tek seferde tek yön"), None => "" }} }
+                            }
+                            div { class: "stat", div { class: "k", "MTU" }
+                                div { class: "v", {l.mtu.map(|m| m.to_string()).unwrap_or_else(dash)} }
+                                div { class: "s", {if l.mtu == Some(1500) { ts("standard", "standart") } else { "" }} }
+                            }
+                        }
+                        div { style: "display:flex;justify-content:space-between;align-items:center",
+                            div { class: "cap", style: "margin:0 0 0 4px", {ts("Errors and dropped packets", "Hatalar ve düşen paketler")} }
+                            button { class: btn("btn sm", watching || !l.connected), onclick: move |_| ui.watch_ethernet(name.clone()),
+                                if watching { {ts("Watching… 10 s", "İzleniyor… 10 sn")} } else { {ts("Watch for 10 seconds", "10 saniye izle")} }
+                            }
+                        }
+                        div { class: "group ethtab",
+                            div { class: "row hd",
+                                span { class: "grow" }
+                                span { class: "num", {ts("Since start-up", "Açılıştan beri")} }
+                                span { class: "num", {ts("Of all packets", "Tüm paketlerde")} }
+                                span { class: "num", {ts("Last 10 seconds", "Son 10 saniye")} }
+                            }
+                            div { class: "row",
+                                span { class: "grow", {ts("Received with errors", "Hatalı alınan")} }
+                                span { class: "num", {fmt_count(c.rx_errors)} }
+                                span { class: "num val", {fmt_pct(c.rx_errors, c.rx_packets)} }
+                                span { class: "num", {w(|c| c.rx_errors)} }
+                            }
+                            div { class: "row",
+                                span { class: "grow", {ts("Sent with errors", "Hatalı gönderilen")} }
+                                span { class: "num", {fmt_count(c.tx_errors)} }
+                                span { class: "num val", {fmt_pct(c.tx_errors, c.tx_packets)} }
+                                span { class: "num", {w(|c| c.tx_errors)} }
+                            }
+                            div { class: "row",
+                                span { class: "grow", {ts("Dropped (received)", "Düşen (alınan)")} }
+                                span { class: "num", {fmt_count(c.rx_dropped)} }
+                                span { class: "num val", {fmt_pct(c.rx_dropped, c.rx_packets)} }
+                                span { class: "num", {w(|c| c.rx_dropped)} }
+                            }
+                            div { class: "row",
+                                span { class: "grow", {ts("Packets (received / sent)", "Paket (alınan / gönderilen)")} }
+                                span { class: "num", {format!("{} / {}", fmt_count(c.rx_packets), fmt_count(c.tx_packets))} }
+                                span { class: "num" }
+                                span { class: "num val", {watch.as_ref().map(|d| format!("{} / {}", fmt_count(d.rx_packets), fmt_count(d.tx_packets))).unwrap_or_else(dash)} }
+                            }
+                        }
+                        p { class: "note",
+                            {ts(
+                                "Asbrun looks for a link stuck at 100 Mbit/s (often a worn cable or an old Cat5 cable with a broken pair), half duplex, and errors that keep growing. A few dropped packets are normal. If it warns, try another cable or router port first.",
+                                "Asbrun 100 Mbit/s'de takılı kalan bağlantıya (çoğunlukla yıpranmış ya da teli kopuk eski bir Cat5 kablo), yarım çift yönlülüğe ve artmaya devam eden hatalara bakar. Birkaç düşen paket normaldir. Uyarı verirse önce başka bir kablo veya modem portu deneyin.",
+                            )}
+                        }
+                    }
+                }
+            }
         }
     }
 }

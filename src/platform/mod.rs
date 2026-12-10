@@ -15,6 +15,7 @@
 //! pub fn restore_network(b: &crate::backup::NetworkBackup) -> anyhow::Result<String>;
 //! pub fn adapters() -> anyhow::Result<Vec<crate::adapters::Adapter>>; // read-only, sorted
 //! pub fn neighbors(a: &crate::adapters::Adapter) -> anyhow::Result<Vec<crate::devices::Neighbor>>; // ARP table
+//! pub fn ethernet_links() -> anyhow::Result<Vec<crate::ethernet::Link>>; // wired adapters, counters
 //! ```
 //! Returned `String` is a human-readable log of what was done.
 

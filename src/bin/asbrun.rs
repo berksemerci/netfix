@@ -71,6 +71,12 @@ enum Cmd {
         /// Host name or IPv4 address
         target: String,
     },
+    /// Check the Ethernet cable: link speed, duplex and error counters
+    Ethernet {
+        /// Also watch the error counters for 10 seconds
+        #[arg(long)]
+        watch: bool,
+    },
     /// List devices this computer has seen on the local network (no scan)
     Devices,
     /// List the entries of the hosts file (edit them in the app)
@@ -106,7 +112,7 @@ impl Cmd {
             Cmd::ProxyClear => Action::ClearProxy,
             Cmd::Status => Action::Status,
             Cmd::Restore => Action::RestoreBackup,
-            Cmd::Wifi | Cmd::Adapters { .. } | Cmd::Ping { .. } | Cmd::Trace { .. } | Cmd::DnsBench | Cmd::Hosts | Cmd::Devices | Cmd::Backup | Cmd::About | Cmd::Licenses => return None,
+            Cmd::Wifi | Cmd::Adapters { .. } | Cmd::Ping { .. } | Cmd::Trace { .. } | Cmd::DnsBench | Cmd::Hosts | Cmd::Devices | Cmd::Ethernet { .. } | Cmd::Backup | Cmd::About | Cmd::Licenses => return None,
         })
     }
 }
@@ -151,6 +157,31 @@ fn ping_command(target: &str, count: usize) {
     for line in report.lines().skip(1 + replies.len()) {
         println!("{line}");
     }
+}
+
+fn ethernet_command(watch: bool) {
+    use asbrun::ethernet;
+    let first = ethernet::read().unwrap_or_else(|e| fail(format!("{e:#}")));
+    if first.is_empty() {
+        println!("{}", asbrun::ts("No Ethernet adapter found on this device.", "Bu cihazda Ethernet bağdaştırıcısı bulunamadı."));
+        return;
+    }
+    let later = if watch {
+        println!("→ {}", asbrun::ts("Watching the counters for 10 seconds...", "Sayaçlar 10 saniye izleniyor..."));
+        std::thread::sleep(std::time::Duration::from_secs(10));
+        Some(ethernet::read().unwrap_or_else(|e| fail(format!("{e:#}"))))
+    } else {
+        None
+    };
+    let blocks: Vec<String> = first
+        .iter()
+        .map(|l| {
+            let now = later.as_ref().and_then(|v| v.iter().find(|x| x.name == l.name));
+            let diff = now.map(|n| n.counters.since(&l.counters));
+            ethernet::report(now.unwrap_or(l), diff.as_ref())
+        })
+        .collect();
+    print_out(&blocks.join("\n"));
 }
 
 fn dns_bench_command() {
@@ -297,6 +328,7 @@ fn main() {
         Cmd::Ping { target, count } => return ping_command(&target, count as usize),
         Cmd::Trace { target } => return trace_command(&target),
         Cmd::DnsBench => return dns_bench_command(),
+        Cmd::Ethernet { watch } => return ethernet_command(watch),
         Cmd::Devices => match asbrun::devices::scan() {
             Ok(lan) => return print_out(&asbrun::devices::report(&lan)),
             Err(e) => fail(format!("{e:#}")),

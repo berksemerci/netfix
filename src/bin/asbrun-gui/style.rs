@@ -127,6 +127,9 @@ input { font-family: inherit; }
 .devlist .pm { font-size: 11.5px; color: var(--faint); }
 .devlist .st { width: 92px; flex: none; text-align: right; }
 .ell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
+.ethtab .row { gap: 12px; min-height: 40px; font-size: 13px; }
+.ethtab .row.hd { font-size: 12px; color: var(--faint); min-height: 32px; }
+.ethtab .num { width: 130px; flex: none; text-align: right; }
 .copyable { display: flex; align-items: center; gap: 6px; cursor: default; }
 .copyable:hover { color: var(--text); }
 .mono { font-family: 'Cascadia Mono', Consolas, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 12.5px; }

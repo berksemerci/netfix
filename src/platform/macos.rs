@@ -635,3 +635,37 @@ pub fn neighbors(adapter: &crate::adapters::Adapter) -> Result<Vec<crate::device
     let out = run("arp", &["-an"])?;
     Ok(crate::devices::parse_arp(&out, &adapter.description))
 }
+
+/// Wired adapters (Ethernet hardware ports) with link state and counters (read-only).
+pub fn ethernet_links() -> Result<Vec<crate::ethernet::Link>> {
+    use crate::adapters as ad;
+    let ports = ad::parse_hardware_ports(&run("networksetup", &["-listallhardwareports"]).unwrap_or_default());
+    let ifc = run("ifconfig", &[])?;
+    let mut out = Vec::new();
+    for a in ad::parse_ifconfig(&ifc) {
+        let Some(port) = ports.get(&a.name) else { continue };
+        if ad::port_kind(port) != ad::Kind::Ethernet || port.to_ascii_lowercase().contains("bridge") {
+            continue;
+        }
+        // The media line of this interface's block.
+        let media = ifc
+            .split(&format!("\n{}:", a.name))
+            .nth(1)
+            .or_else(|| ifc.strip_prefix(&format!("{}:", a.name)))
+            .and_then(|block| block.lines().take_while(|l| l.starts_with(['\t', ' ']) || !l.contains(": flags=")).find(|l| l.trim_start().starts_with("media:")).map(String::from))
+            .unwrap_or_default();
+        let (speed, duplex) = crate::ethernet::parse_media(&media);
+        let counters = run("netstat", &["-I", &a.name, "-d"]).ok().and_then(|o| crate::ethernet::parse_netstat_i(&o)).unwrap_or_default();
+        out.push(crate::ethernet::Link {
+            name: port.clone(),
+            description: a.name.clone(),
+            connected: a.up,
+            speed_bps: speed.filter(|_| a.up),
+            full_duplex: duplex.filter(|_| a.up),
+            mtu: a.mtu,
+            counters,
+            link_changes: None,
+        });
+    }
+    Ok(out)
+}

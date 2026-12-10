@@ -995,3 +995,46 @@ pub fn neighbors(adapter: &crate::adapters::Adapter) -> Result<Vec<crate::device
     let out = run("ip", &["-j", "-4", "neigh", "show"])?;
     Ok(crate::devices::parse_ip_neigh_json(&out, &adapter.name))
 }
+
+/// Wired physical adapters with link state and counters, from sysfs (read-only).
+pub fn ethernet_links() -> Result<Vec<crate::ethernet::Link>> {
+    let read = |p: &Path| fs::read_to_string(p).ok().map(|s| s.trim().to_string());
+    let mut out = Vec::new();
+    for entry in fs::read_dir("/sys/class/net")?.flatten() {
+        let sys = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let wired = sys.join("device").exists()
+            && read(&sys.join("type")).as_deref() == Some("1")
+            && !sys.join("wireless").exists()
+            && !sys.join("phy80211").exists();
+        if !wired {
+            continue;
+        }
+        let connected = read(&sys.join("carrier")).as_deref() == Some("1");
+        let mut stats = std::collections::BTreeMap::new();
+        if let Ok(dir) = fs::read_dir(sys.join("statistics")) {
+            for f in dir.flatten() {
+                if let Some(v) = read(&f.path()).and_then(|s| s.parse().ok()) {
+                    stats.insert(f.file_name().to_string_lossy().into_owned(), v);
+                }
+            }
+        }
+        let driver = fs::read_link(sys.join("device/driver")).ok().and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()));
+        out.push(crate::ethernet::Link {
+            description: driver.unwrap_or_else(|| "Ethernet".into()),
+            connected,
+            speed_bps: read(&sys.join("speed")).and_then(|s| s.parse::<i64>().ok()).filter(|s| *s > 0).map(|m| m as u64 * 1_000_000),
+            full_duplex: match read(&sys.join("duplex")).as_deref() {
+                Some("full") => Some(true),
+                Some("half") => Some(false),
+                _ => None,
+            },
+            mtu: read(&sys.join("mtu")).and_then(|s| s.parse().ok()),
+            counters: crate::ethernet::counters_from_sysfs(&stats),
+            link_changes: read(&sys.join("carrier_changes")).and_then(|s| s.parse::<u64>().ok()).map(|n| n / 2),
+            name,
+        });
+    }
+    out.sort_by(|a, b| (!a.connected, &a.name).cmp(&(!b.connected, &b.name)));
+    Ok(out)
+}

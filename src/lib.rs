@@ -14,6 +14,7 @@ pub mod devices;
 pub mod diagnose;
 pub mod dnsbench;
 pub mod elevate;
+pub mod ethernet;
 pub mod hosts;
 pub mod platform;
 pub mod probe;
