@@ -45,6 +45,7 @@ manage the system proxy and find the clearest Wi-Fi channel for your router.
 | 🏁 **DNS benchmark** | Times your current DNS server against Google, Cloudflare and OpenDNS from where you are, and offers to switch only when the gain is clear. |
 | 🏓 **Ping & traceroute** | Delay, jitter and lost packets to any host, and every router on the way there, explained in plain words. |
 | 📊 **Usage** | Download and upload per day or hour and per adapter. Off until you turn it on; then saved on this computer only, for 90 days. |
+| 🗂️ **History** | Past checks and repairs grouped by day, each with its full report. Saved only when you turn on history. |
 | 📈 **Live monitor** | Download and upload speed per adapter, a 60-second graph, peak and total. Kept in memory only, nothing is saved. |
 | 🔌 **Ethernet check** | Link speed, duplex and error counters, with a 10-second watch, and plain advice when a cable is likely to blame. |
 | 🏠 **Local devices** | The devices your computer has seen on your network, with names from your router and private-MAC hints. No network scan. |

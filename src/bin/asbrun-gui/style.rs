@@ -137,6 +137,11 @@ input { font-family: inherit; }
 .usage .bar { flex: 1; min-width: 0; height: 100%; display: flex; align-items: flex-end; justify-content: center; }
 .usage .bars.labels .bar { height: auto; justify-content: center; font-size: 10.5px; color: var(--faint); }
 .usage .fill { width: 100%; max-width: 36px; min-height: 2px; background: var(--text); border-radius: 3px 3px 0 0; }
+.hist .row { gap: 12px; font-size: 13px; }
+.tag.bad { background: transparent; border: 1px solid var(--line); color: var(--muted); }
+.hist .row.click { cursor: pointer; }
+.hist .time { width: 44px; flex: none; color: var(--faint); }
+.histdetail { white-space: pre-wrap; padding: 10px 16px 12px 72px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); }
 .copyable { display: flex; align-items: center; gap: 6px; cursor: default; }
 .copyable:hover { color: var(--text); }
 .mono { font-family: 'Cascadia Mono', Consolas, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 12.5px; }

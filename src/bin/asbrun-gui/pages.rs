@@ -30,6 +30,7 @@ pub fn page(p: Page) -> Element {
         Page::Ethernet => rsx! { EthernetPage {} },
         Page::Live => rsx! { LivePage {} },
         Page::Usage => rsx! { UsagePage {} },
+        Page::History => rsx! { HistoryPage {} },
         Page::Dns => rsx! { Dns {} },
         Page::Proxy => rsx! { Proxy {} },
         Page::Profiles => rsx! { Profiles {} },
@@ -129,10 +130,6 @@ fn planned(p: Page) -> (&'static str, Vec<(&'static str, &'static str)>) {
                 f("Application network monitor", "Uygulama ağ izleyici", "Traffic per app.", "Uygulama başına trafik."),
                 f("Connection viewer", "Bağlantı görüntüleyici", "Open connections with addresses and ports.", "Açık bağlantılar, adresler ve portlar."),
             ],
-        ),
-        Page::History => (
-            ts("What happened on your connection, and when.", "Bağlantınızda ne olduğu ve ne zaman olduğu."),
-            vec![f("Connection history", "Bağlantı geçmişi", "Drops, network changes and test results.", "Kopmalar, ağ değişiklikleri ve test sonuçları.")],
         ),
         Page::Ethernet => (
             ts("Check the cable connection.", "Kablolu bağlantıyı kontrol edin."),
@@ -1186,6 +1183,101 @@ fn UsagePage() -> Element {
                 }
                 HistoryControls {}
             }
+        }
+    }
+}
+
+#[component]
+fn HistoryPage() -> Element {
+    use asbrun::history::{self, Kind};
+    let ui = use_ui();
+    let mut filter = use_signal(|| 0usize);
+    let open = use_signal(|| None::<String>);
+    let _ = ui.history_rev.read();
+    let on = history::enabled();
+    let store = history::snapshot();
+    let f = filter();
+    let mut events: Vec<history::Event> = store
+        .events
+        .into_iter()
+        .filter(|e| match f {
+            1 => e.kind == Kind::Repair,
+            2 => e.kind == Kind::Test,
+            _ => true,
+        })
+        .collect();
+    events.reverse();
+    // Group by day, newest first.
+    let mut groups: Vec<(String, Vec<history::Event>)> = Vec::new();
+    for e in events {
+        let d = e.t.get(..10).unwrap_or("").to_string();
+        match groups.last_mut() {
+            Some((g, v)) if *g == d => v.push(e),
+            _ => groups.push((d, vec![e])),
+        }
+    }
+    let (today, yesterday) = (history::day(0), history::day(1));
+    let filters = vec![ts("All", "Tümü").to_string(), ts("Repairs", "Onarımlar").to_string(), ts("Tests", "Testler").to_string()];
+    rsx! {
+        Head {
+            title: ts("History", "Geçmiş").to_string(),
+            sub: ts("Past checks and repairs, newest first.", "Geçmiş kontroller ve onarımlar, en yenisi üstte.").to_string(),
+            if on {
+                Seg { items: filters, on: f, onpick: move |i| filter.set(i) }
+            }
+        }
+        div { class: "content",
+            if !on {
+                HistoryOff { what: ts("History is off", "Geçmiş kapalı").to_string() }
+            } else {
+                if groups.is_empty() {
+                    div { class: "empty", style: "flex:none;height:140px",
+                        div { class: "t", {ts("Nothing saved yet", "Henüz kayıt yok")} }
+                        div { {ts("Checks and repairs you run from now on appear here.", "Bundan sonra çalıştırdığınız kontroller ve onarımlar burada görünür.")} }
+                    }
+                }
+                for (d, list) in groups {
+                    div { key: "{d}", style: "display:flex;flex-direction:column;gap:6px",
+                        div { class: "cap", style: "margin:0 0 0 4px",
+                            {if d == today { ts("Today", "Bugün").to_string() } else if d == yesterday { ts("Yesterday", "Dün").to_string() } else { format!("{} {}", weekday(&d), d) }}
+                        }
+                        div { class: "group hist",
+                            for e in list {
+                                HistRow { key: "{e.t}{e.title}", e: e.clone(), open }
+                            }
+                        }
+                    }
+                }
+                HistoryControls {}
+            }
+        }
+    }
+}
+
+#[component]
+fn HistRow(e: asbrun::history::Event, open: Signal<Option<String>>) -> Element {
+    use asbrun::history::Kind;
+    let ui = use_ui();
+    let id = format!("{}{}", e.t, e.title);
+    let is_open = open().as_deref() == Some(id.as_str());
+    let status = match (e.ok, e.kind) {
+        (false, _) => ts("Failed", "Başarısız"),
+        (true, Kind::Repair) => ts("Done", "Tamamlandı"),
+        _ => ts("Finished", "Bitti"),
+    };
+    let time = e.t.get(11..16).unwrap_or("").to_string();
+    let tag = if e.ok { "tag" } else { "tag bad" };
+    let icon: &'static str = if is_open { "down" } else { "chev" };
+    let faint = ui.pal().faint.to_string();
+    rsx! {
+        div { class: "row click", onclick: move |_| open.set(if is_open { None } else { Some(id.clone()) }),
+            span { class: "time", "{time}" }
+            span { class: "grow ell", "{e.title}" }
+            span { class: tag, "{status}" }
+            Icon { name: icon, color: faint, size: 14 }
+        }
+        if is_open {
+            div { class: "mono histdetail", "{e.detail}" }
         }
     }
 }
