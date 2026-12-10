@@ -142,6 +142,14 @@ input { font-family: inherit; }
 .hist .row.click { cursor: pointer; }
 .hist .time { width: 44px; flex: none; color: var(--faint); }
 .histdetail { white-space: pre-wrap; padding: 10px 16px 12px 72px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); }
+.apps .row { gap: 12px; font-size: 13px; }
+.apps .row.click { cursor: pointer; }
+.apps .split { width: 110px; flex: none; text-align: right; }
+.conns { padding: 6px 16px 10px 28px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.conns .c { display: flex; gap: 12px; line-height: 22px; }
+.conns .a { flex: 1; min-width: 0; }
+.conns .x { width: 40px; flex: none; text-align: right; }
+.conns .w { width: 110px; flex: none; }
 .copyable { display: flex; align-items: center; gap: 6px; cursor: default; }
 .copyable:hover { color: var(--text); }
 .mono { font-family: 'Cascadia Mono', Consolas, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 12.5px; }

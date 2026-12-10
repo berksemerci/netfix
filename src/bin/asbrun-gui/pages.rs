@@ -30,6 +30,7 @@ pub fn page(p: Page) -> Element {
         Page::Ethernet => rsx! { EthernetPage {} },
         Page::Live => rsx! { LivePage {} },
         Page::Usage => rsx! { UsagePage {} },
+        Page::Apps => rsx! { AppsPage {} },
         Page::History => rsx! { HistoryPage {} },
         Page::Dns => rsx! { Dns {} },
         Page::Proxy => rsx! { Proxy {} },
@@ -122,13 +123,6 @@ fn planned(p: Page) -> (&'static str, Vec<(&'static str, &'static str)>) {
                 f("Network privacy check", "Ağ gizlilik kontrolü", "Public IP, DNS and proxy at a glance.", "Genel IP, DNS ve proxy tek bakışta."),
                 f("DNS leak test", "DNS sızıntı testi", "Which resolvers really answer your lookups.", "Sorgularınızı gerçekte hangi sunucuların yanıtladığı."),
                 f("VPN detection", "VPN algılama", "Whether traffic goes through a VPN.", "Trafiğin VPN üzerinden gidip gitmediği."),
-            ],
-        ),
-        Page::Apps => (
-            ts("Which apps use the network, and where they connect.", "Hangi uygulamaların ağı kullandığı ve nereye bağlandığı."),
-            vec![
-                f("Application network monitor", "Uygulama ağ izleyici", "Traffic per app.", "Uygulama başına trafik."),
-                f("Connection viewer", "Bağlantı görüntüleyici", "Open connections with addresses and ports.", "Açık bağlantılar, adresler ve portlar."),
             ],
         ),
         Page::Ethernet => (
@@ -1019,6 +1013,149 @@ fn BenchResults(r: Vec<asbrun::dnsbench::Outcome>) -> Element {
                 "Each server is asked for 10 popular sites three times. \"Typical\" is the middle time; \"first lookup\" is the first round, before the server could cache the names. Only these names are sent, and only when you run the test.",
                 "Her sunucuya 10 yaygın site üçer kez sorulur. \"Tipik\" ortanca süredir; \"ilk sorgu\", sunucu adları önbelleğe almadan önceki ilk turdur. Yalnızca bu adlar ve yalnızca testi başlattığınızda gönderilir.",
             )}
+        }
+    }
+}
+
+// ------------------------------------------------------------------ Apps & connections
+
+#[component]
+fn AppsPage() -> Element {
+    use asbrun::connections as cx;
+    let ui = use_ui();
+    let p = ui.pal();
+    let mut data = use_signal(|| None::<Result<Vec<cx::Conn>, String>>);
+    let mut loading = use_signal(|| false);
+    let mut at = use_signal(|| None::<String>);
+    let mut tab = use_signal(|| 0usize);
+    // Screenshots show the first app opened.
+    let open = use_signal(|| crate::app::screenshot_mode().then(|| "chrome.exe".to_string()));
+    let mut load = move || {
+        if loading() {
+            return;
+        }
+        loading.set(true);
+        spawn(async move {
+            let demo = crate::app::screenshot_mode();
+            let got = crate::worker::blocking(move || if demo { Ok(cx::demo()) } else { cx::read().map_err(|e| format!("{e:#}")) }).await.and_then(|r| r);
+            data.set(Some(got));
+            at.set(Some(crate::app::now()));
+            loading.set(false);
+        });
+    };
+    use_hook(&mut load);
+    let listening = tab() == 1;
+    let state = data();
+    let tabs = vec![ts("Connected", "Bağlı").to_string(), ts("Listening", "Dinleyen").to_string()];
+    rsx! {
+        Head {
+            title: ts("Apps & connections", "Uygulamalar ve bağlantılar").to_string(),
+            sub: ts("Which apps use the network, and where they connect.", "Ağı kullanan uygulamalar ve bağlandıkları yerler.").to_string(),
+            if let Some(at) = at() {
+                span { class: "note", style: "margin-bottom:9px", {t!("Updated {at}", "Güncellendi {at}")} }
+            }
+            Seg { items: tabs, on: tab(), onpick: move |i| tab.set(i) }
+            button { class: btn("btn", loading()), onclick: move |_| load(),
+                Icon { name: "refresh", color: p.text.to_string(), size: 15, weight: 2.0 }
+                {ts("Refresh", "Yenile")}
+            }
+        }
+        div { class: "content",
+            match state {
+                None => rsx! { div { class: "empty", div { class: "t", {ts("Reading connections…", "Bağlantılar okunuyor…")} } } },
+                Some(Err(e)) => rsx! {
+                    div { class: "empty",
+                        div { class: "t", {ts("Couldn't read the connections", "Bağlantılar okunamadı")} }
+                        div { class: "mono", style: "max-width:560px", "{e}" }
+                    }
+                },
+                Some(Ok(conns)) => {
+                    let (napps, n, internet, reach) = cx::summary(&conns);
+                    let apps = cx::by_app(&conns, listening);
+                    rsx! {
+                        div { class: "stats",
+                            div { class: "stat", div { class: "k", {ts("Apps online", "Bağlı uygulama")} } div { class: "v big", "{napps}" } }
+                            div { class: "stat", div { class: "k", {ts("Open connections", "Açık bağlantı")} } div { class: "v big", "{n}" }
+                                div { class: "s", {t!("{internet} internet · {} local network", "{internet} internet · {} yerel ağ", n - internet)} } }
+                            div { class: "stat", div { class: "k", {ts("Listening for others", "Bağlantı bekleyen")} } div { class: "v big", {t!("{reach} apps", "{reach} uygulama")} }
+                                div { class: "s", {ts("reachable from your network", "ağınızdan ulaşılabilir")} } }
+                        }
+                        if apps.is_empty() {
+                            div { class: "empty", style: "flex:none;height:120px",
+                                div { {if listening { ts("No app is waiting for connections.", "Bağlantı bekleyen uygulama yok.") } else { ts("No app has a connection open right now.", "Şu an açık bağlantısı olan uygulama yok.") }} }
+                            }
+                        } else {
+                            div { class: "group apps",
+                                for a in apps {
+                                    AppRow { key: "{a.name}", app: a.clone(), open }
+                                }
+                            }
+                        }
+                        p { class: "note",
+                            {ts(
+                                "A snapshot of the connections your system lists right now, without the computer itself (127.0.0.1). Read-only: nothing is sent, nothing is saved and addresses aren't looked up. How much data each app uses isn't shown: the system doesn't give it per app without deeper tracing.",
+                                "Sisteminizin şu an listelediği bağlantıların anlık görüntüsü; bilgisayarın kendi içindeki bağlantılar (127.0.0.1) hariç. Yalnızca okur: hiçbir şey gönderilmez, kaydedilmez ve adresler sorgulanmaz. Uygulama başına veri kullanımı gösterilmez: sistem bunu derin izleme olmadan uygulama başına vermez.",
+                            )}
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn AppRow(app: asbrun::connections::App, open: Signal<Option<String>>) -> Element {
+    use asbrun::connections::{self as cx, Proto};
+    let ui = use_ui();
+    let is_open = open().as_deref() == Some(app.name.as_str());
+    let name = app.name.clone();
+    let (tcp, udp) = (app.count(Proto::Tcp), app.count(Proto::Udp));
+    let split = match (tcp, udp) {
+        (t, 0) => format!("TCP {t}"),
+        (0, u) => format!("UDP {u}"),
+        (t, u) => format!("TCP {t} · UDP {u}"),
+    };
+    let n = app.conns.len();
+    let icon: &'static str = if is_open { "down" } else { "chev" };
+    let faint = ui.pal().faint.to_string();
+    let system = cx::is_system_app(&app.name);
+    // Same address, place and state on one line, with a count.
+    let mut lines: Vec<(String, &'static str, String, usize)> = Vec::new();
+    for c in &app.conns {
+        let addr = match &c.remote { Some((ip, port)) => cx::endpoint(ip, *port), None => cx::endpoint(&c.local_ip, c.local_port) };
+        let (place, state) = (cx::scope_text(c), cx::state_text(c));
+        match lines.iter_mut().find(|l| l.0 == addr && l.1 == place && l.2 == state) {
+            Some(l) => l.3 += 1,
+            None => lines.push((addr, place, state, 1)),
+        }
+    }
+    let more = lines.len().saturating_sub(12);
+    lines.truncate(12);
+    rsx! {
+        div { class: "row click", onclick: move |_| open.set(if is_open { None } else { Some(name.clone()) }),
+            span { class: "grow ell", style: "font-weight:500", "{app.name}" }
+            if system {
+                span { class: "tag line", "Windows" }
+            }
+            span { class: "val", {t!("{n} connections", "{n} bağlantı")} }
+            span { class: "note split", "{split}" }
+            Icon { name: icon, color: faint, size: 14 }
+        }
+        if is_open {
+            div { class: "conns mono",
+                for (i, (addr, place, state, count)) in lines.into_iter().enumerate() {
+                    div { key: "{i}", class: "c",
+                        span { class: "a", "{addr}" }
+                        span { class: "x", {if count > 1 { format!("×{count}") } else { String::new() }} }
+                        span { class: "w", "{place}" }
+                        span { class: "w", "{state}" }
+                    }
+                }
+                if more > 0 {
+                    div { class: "c note", {t!("+ {more} more", "+ {more} tane daha")} }
+                }
+            }
         }
     }
 }

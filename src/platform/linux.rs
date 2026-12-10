@@ -1038,3 +1038,8 @@ pub fn ethernet_links() -> Result<Vec<crate::ethernet::Link>> {
     out.sort_by(|a, b| (!a.connected, &a.name).cmp(&(!b.connected, &b.name)));
     Ok(out)
 }
+
+/// Open TCP connections, listening TCP sockets and UDP ports with their apps (read-only).
+pub fn connections() -> Result<Vec<crate::connections::Conn>> {
+    Ok(crate::connections::parse_ss(&run("ss", &["-tunapH"])?))
+}

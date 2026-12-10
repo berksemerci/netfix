@@ -71,6 +71,12 @@ enum Cmd {
         /// Host name or IPv4 address
         target: String,
     },
+    /// List apps with open network connections (or, with --listening, apps waiting for connections)
+    Connections {
+        /// Show listening TCP sockets and UDP ports instead
+        #[arg(long)]
+        listening: bool,
+    },
     /// Show download and upload speed of the adapter in use, every second (Ctrl+C stops)
     Live,
     /// Check the Ethernet cable: link speed, duplex and error counters
@@ -114,7 +120,7 @@ impl Cmd {
             Cmd::ProxyClear => Action::ClearProxy,
             Cmd::Status => Action::Status,
             Cmd::Restore => Action::RestoreBackup,
-            Cmd::Wifi | Cmd::Adapters { .. } | Cmd::Ping { .. } | Cmd::Trace { .. } | Cmd::DnsBench | Cmd::Hosts | Cmd::Devices | Cmd::Ethernet { .. } | Cmd::Live | Cmd::Backup | Cmd::About | Cmd::Licenses => return None,
+            Cmd::Wifi | Cmd::Adapters { .. } | Cmd::Ping { .. } | Cmd::Trace { .. } | Cmd::DnsBench | Cmd::Hosts | Cmd::Devices | Cmd::Ethernet { .. } | Cmd::Live | Cmd::Connections { .. } | Cmd::Backup | Cmd::About | Cmd::Licenses => return None,
         })
     }
 }
@@ -355,6 +361,13 @@ fn main() {
         Cmd::DnsBench => return dns_bench_command(),
         Cmd::Ethernet { watch } => return ethernet_command(watch),
         Cmd::Live => return live_command(),
+        Cmd::Connections { listening } => match asbrun::connections::read() {
+            Ok(c) => {
+                print_out(&asbrun::connections::report(&c, listening));
+                return;
+            }
+            Err(e) => fail(format!("{e:#}")),
+        },
         Cmd::Devices => match asbrun::devices::scan() {
             Ok(lan) => return print_out(&asbrun::devices::report(&lan)),
             Err(e) => fail(format!("{e:#}")),

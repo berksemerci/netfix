@@ -11,6 +11,8 @@ explains what it does, and doesn't do, with your data.
   `networksetup`, `nmcli`, `iw` and others. With them it reads your network status and, **when you
   click a button or run a command**, changes it: flushes the DNS cache, renews the IP address, sets
   DNS servers or the system proxy.
+- **Apps & connections:** reads the list of open connections and listening ports the system keeps,
+  with the app that owns each one. Addresses are not looked up, and nothing is saved.
 - **Wi-Fi scan:** lists the networks around you, including names, signal and channels, so it can
   recommend a channel. The results are kept in memory, shown to you, and discarded when the app
   closes.
@@ -122,5 +124,7 @@ Questions or concerns: open an issue at <https://github.com/berksemerci/netfix/i
   çalıştırdığınız kontrol ve onarımların raporları tutulur. Raporlarda yerel IP adresleri, DNS
   sunucuları ve ping attığınız adresler bulunabilir. Uygulama ve site bilgisi tutulmaz; Wi-Fi
   taramaları kaydedilmez. 90 günden eski kayıtlar silinir. *Kapat* kaydı durdurur ve dosyayı siler.
+- Uygulamalar ve bağlantılar sayfası sistemin listelediği bağlantıları yalnızca okur; adresler için
+  sorgu yapılmaz, hiçbir şey kaydedilmez.
 - Bunun dışında günlük dosyası yazılmaz.
 - Sorular için: <https://github.com/berksemerci/netfix/issues>

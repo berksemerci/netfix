@@ -1370,3 +1370,23 @@ ConvertTo-Json -InputObject $out.ToArray() -Compress"#;
     let out = run("powershell", &["-NoProfile", "-NonInteractive", "-Command", SCRIPT])?;
     Ok(crate::ethernet::parse_windows_json(&out))
 }
+
+/// Open TCP connections, listening TCP sockets and UDP ports with their apps (read-only).
+pub fn connections() -> Result<Vec<crate::connections::Conn>> {
+    const SCRIPT: &str = r#"$ErrorActionPreference = 'SilentlyContinue'
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+$names = @{}
+foreach ($p in @(Get-Process)) { $names[[int]$p.Id] = [string]$p.ProcessName }
+$out = New-Object System.Collections.Generic.List[object]
+foreach ($c in @(Get-NetTCPConnection)) {
+  $s = [string]$c.State
+  if ($s -eq 'TimeWait' -or $s -eq 'Bound' -or $s -eq 'Closed') { continue }
+  $out.Add([ordered]@{ p = 't'; la = [string]$c.LocalAddress; lp = [int]$c.LocalPort; ra = [string]$c.RemoteAddress; rp = [int]$c.RemotePort; s = $s; pid = [int]$c.OwningProcess; app = $names[[int]$c.OwningProcess] })
+}
+foreach ($u in @(Get-NetUDPEndpoint)) {
+  $out.Add([ordered]@{ p = 'u'; la = [string]$u.LocalAddress; lp = [int]$u.LocalPort; pid = [int]$u.OwningProcess; app = $names[[int]$u.OwningProcess] })
+}
+ConvertTo-Json -InputObject $out.ToArray() -Compress"#;
+    let out = run("powershell", &["-NoProfile", "-NonInteractive", "-Command", SCRIPT])?;
+    Ok(crate::connections::parse_windows_json(&out))
+}
