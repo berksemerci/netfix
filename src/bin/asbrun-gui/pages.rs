@@ -1043,7 +1043,7 @@ fn AppsPage() -> Element {
             loading.set(false);
         });
     };
-    use_hook(&mut load);
+    use_hook(load);
     let listening = tab() == 1;
     let state = data();
     let tabs = vec![ts("Connected", "Bağlı").to_string(), ts("Listening", "Dinleyen").to_string()];
