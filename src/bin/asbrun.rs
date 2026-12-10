@@ -71,6 +71,8 @@ enum Cmd {
         /// Host name or IPv4 address
         target: String,
     },
+    /// Show whether the firewall is on and which incoming connections it allows (read-only)
+    Firewall,
     /// List apps with open network connections (or, with --listening, apps waiting for connections)
     Connections {
         /// Show listening TCP sockets and UDP ports instead
@@ -120,7 +122,7 @@ impl Cmd {
             Cmd::ProxyClear => Action::ClearProxy,
             Cmd::Status => Action::Status,
             Cmd::Restore => Action::RestoreBackup,
-            Cmd::Wifi | Cmd::Adapters { .. } | Cmd::Ping { .. } | Cmd::Trace { .. } | Cmd::DnsBench | Cmd::Hosts | Cmd::Devices | Cmd::Ethernet { .. } | Cmd::Live | Cmd::Connections { .. } | Cmd::Backup | Cmd::About | Cmd::Licenses => return None,
+            Cmd::Wifi | Cmd::Adapters { .. } | Cmd::Ping { .. } | Cmd::Trace { .. } | Cmd::DnsBench | Cmd::Hosts | Cmd::Devices | Cmd::Ethernet { .. } | Cmd::Live | Cmd::Connections { .. } | Cmd::Firewall | Cmd::Backup | Cmd::About | Cmd::Licenses => return None,
         })
     }
 }
@@ -361,6 +363,13 @@ fn main() {
         Cmd::DnsBench => return dns_bench_command(),
         Cmd::Ethernet { watch } => return ethernet_command(watch),
         Cmd::Live => return live_command(),
+        Cmd::Firewall => match asbrun::firewall::read() {
+            Ok(s) => {
+                print_out(&asbrun::firewall::report(&s));
+                return;
+            }
+            Err(e) => fail(format!("{e:#}")),
+        },
         Cmd::Connections { listening } => match asbrun::connections::read() {
             Ok(c) => {
                 print_out(&asbrun::connections::report(&c, listening));

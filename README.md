@@ -44,6 +44,7 @@ manage the system proxy and find the clearest Wi-Fi channel for your router.
 | 📶 **Wi-Fi channel advisor** | Scans nearby networks, scores every channel by interference and tells you which channel to set on your router. |
 | 🏁 **DNS benchmark** | Times your current DNS server against Google, Cloudflare and OpenDNS from where you are, and offers to switch only when the gain is clear. |
 | 🏓 **Ping & traceroute** | Delay, jitter and lost packets to any host, and every router on the way there, explained in plain words. |
+| 🧱 **Firewall** | Whether the firewall is on for the network in use, per profile, and which apps it lets in, merged per app. Read-only. |
 | 🧭 **Apps & connections** | Which apps have connections open, to which address and port (internet or local network), and which apps wait for connections. Read-only, no lookups. |
 | 📊 **Usage** | Download and upload per day or hour and per adapter. Off until you turn it on; then saved on this computer only, for 90 days. |
 | 🗂️ **History** | Past checks and repairs grouped by day, each with its full report. Saved only when you turn on history. |
@@ -171,6 +172,7 @@ $ sudo asbrun wifi
 | `asbrun ping <host> [-n 20]` | Ping a host: delay, jitter, lost packets (no admin rights needed) |
 | `asbrun dns-bench` | Compare your DNS server with Google, Cloudflare and OpenDNS (no admin rights needed) |
 | `asbrun trace <host>` | Show the path (hops) to a host (no admin rights needed) |
+| `asbrun firewall` | Whether the firewall is on for the network in use, and which incoming connections it allows (read-only) |
 | `asbrun connections [--listening]` | Apps with open connections and where they connect, or apps waiting for connections |
 | `asbrun live` | Download and upload speed of the adapter in use, every second (no admin rights needed) |
 | `asbrun ethernet [--watch]` | Check the Ethernet cable: speed, duplex, error counters (no admin rights needed) |

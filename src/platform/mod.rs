@@ -17,6 +17,7 @@
 //! pub fn neighbors(a: &crate::adapters::Adapter) -> anyhow::Result<Vec<crate::devices::Neighbor>>; // ARP table
 //! pub fn ethernet_links() -> anyhow::Result<Vec<crate::ethernet::Link>>; // wired adapters, counters
 //! pub fn connections() -> anyhow::Result<Vec<crate::connections::Conn>>; // sockets with their apps
+//! pub fn firewall() -> anyhow::Result<crate::firewall::Status>; // firewall state, inbound rules
 //! ```
 //! Returned `String` is a human-readable log of what was done.
 

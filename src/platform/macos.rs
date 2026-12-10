@@ -674,3 +674,11 @@ pub fn ethernet_links() -> Result<Vec<crate::ethernet::Link>> {
 pub fn connections() -> Result<Vec<crate::connections::Conn>> {
     Ok(crate::connections::parse_lsof(&run("lsof", &["-nP", "-i", "-F", "pcPnT"])?))
 }
+
+/// The application firewall's state and app list (read-only).
+pub fn firewall() -> Result<crate::firewall::Status> {
+    const FW: &str = "/usr/libexec/ApplicationFirewall/socketfilterfw";
+    let state = run(FW, &["--getglobalstate"])?;
+    let apps = run(FW, &["--listapps"]).unwrap_or_default();
+    Ok(crate::firewall::parse_socketfilterfw(&state, &apps))
+}

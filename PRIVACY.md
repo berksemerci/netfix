@@ -13,6 +13,8 @@ explains what it does, and doesn't do, with your data.
   DNS servers or the system proxy.
 - **Apps & connections:** reads the list of open connections and listening ports the system keeps,
   with the app that owns each one. Addresses are not looked up, and nothing is saved.
+- **Firewall:** reads the firewall's state and its rules for incoming connections. It changes
+  nothing; nothing is saved.
 - **Wi-Fi scan:** lists the networks around you, including names, signal and channels, so it can
   recommend a channel. The results are kept in memory, shown to you, and discarded when the app
   closes.
@@ -126,5 +128,7 @@ Questions or concerns: open an issue at <https://github.com/berksemerci/netfix/i
   taramaları kaydedilmez. 90 günden eski kayıtlar silinir. *Kapat* kaydı durdurur ve dosyayı siler.
 - Uygulamalar ve bağlantılar sayfası sistemin listelediği bağlantıları yalnızca okur; adresler için
   sorgu yapılmaz, hiçbir şey kaydedilmez.
+- Güvenlik duvarı sayfası güvenlik duvarının durumunu ve gelen bağlantı kurallarını yalnızca okur,
+  hiçbir şeyi değiştirmez.
 - Bunun dışında günlük dosyası yazılmaz.
 - Sorular için: <https://github.com/berksemerci/netfix/issues>

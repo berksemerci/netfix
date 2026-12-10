@@ -150,6 +150,9 @@ input { font-family: inherit; }
 .conns .a { flex: 1; min-width: 0; }
 .conns .x { width: 40px; flex: none; text-align: right; }
 .conns .w { width: 110px; flex: none; }
+.stat.on { border: 2px solid var(--text); }
+.fwlist .row { gap: 12px; font-size: 13px; }
+.fwlist, .apps, .hist, .ethtab, .usage { flex-shrink: 0; }
 .copyable { display: flex; align-items: center; gap: 6px; cursor: default; }
 .copyable:hover { color: var(--text); }
 .mono { font-family: 'Cascadia Mono', Consolas, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 12.5px; }

@@ -1390,3 +1390,20 @@ ConvertTo-Json -InputObject $out.ToArray() -Compress"#;
     let out = run("powershell", &["-NoProfile", "-NonInteractive", "-Command", SCRIPT])?;
     Ok(crate::connections::parse_windows_json(&out))
 }
+
+/// Firewall profiles and the enabled inbound rules of the profile in use (read-only).
+pub fn firewall() -> Result<crate::firewall::Status> {
+    const SCRIPT: &str = r#"$ErrorActionPreference = 'SilentlyContinue'
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+$fw = New-Object -ComObject HNetCfg.FwPolicy2
+$cur = [int]$fw.CurrentProfileTypes
+$profiles = foreach ($t in 1,2,4) { [ordered]@{ t = $t; on = [bool]$fw.FirewallEnabled($t); inb = [int]$fw.DefaultInboundAction($t); outb = [int]$fw.DefaultOutboundAction($t) } }
+$rules = foreach ($r in @($fw.Rules)) {
+  if (-not $r.Enabled -or $r.Direction -ne 1 -or (($r.Profiles -band $cur) -eq 0)) { continue }
+  [ordered]@{ n = [string]$r.Name; a = [string]$r.ApplicationName; p = [int]$r.Protocol; lp = [string]$r.LocalPorts; ra = [string]$r.RemoteAddresses; act = [int]$r.Action; g = [string]$r.Grouping }
+}
+$net = (@(Get-NetConnectionProfile) | Select-Object -First 1).Name
+ConvertTo-Json -InputObject ([ordered]@{ cur = $cur; net = [string]$net; profiles = @($profiles); rules = @($rules) }) -Compress -Depth 4"#;
+    let out = run("powershell", &["-NoProfile", "-NonInteractive", "-Command", SCRIPT])?;
+    crate::firewall::parse_windows_json(&out).ok_or_else(|| anyhow::anyhow!("{}", crate::ts("Couldn't read the Windows Firewall settings.", "Windows Güvenlik Duvarı ayarları okunamadı.")))
+}

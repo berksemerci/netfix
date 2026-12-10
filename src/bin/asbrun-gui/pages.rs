@@ -31,6 +31,7 @@ pub fn page(p: Page) -> Element {
         Page::Live => rsx! { LivePage {} },
         Page::Usage => rsx! { UsagePage {} },
         Page::Apps => rsx! { AppsPage {} },
+        Page::Firewall => rsx! { FirewallPage {} },
         Page::History => rsx! { HistoryPage {} },
         Page::Dns => rsx! { Dns {} },
         Page::Proxy => rsx! { Proxy {} },
@@ -146,10 +147,6 @@ fn planned(p: Page) -> (&'static str, Vec<(&'static str, &'static str)>) {
         Page::Hosts => (
             ts("Edit the hosts file safely.", "Hosts dosyasını güvenle düzenleyin."),
             vec![f("Hosts manager", "Hosts yöneticisi", "Add, turn off and remove entries, with a backup.", "Girdi ekleyin, kapatın, silin; yedekle birlikte.")],
-        ),
-        Page::Firewall => (
-            ts("See and change firewall rules.", "Güvenlik duvarı kurallarını görün ve değiştirin."),
-            vec![f("Firewall manager", "Güvenlik duvarı yöneticisi", "Rules per app, on or off.", "Uygulama başına kurallar, açık ya da kapalı.")],
         ),
         _ => ("", Vec::new()),
     }
@@ -1013,6 +1010,119 @@ fn BenchResults(r: Vec<asbrun::dnsbench::Outcome>) -> Element {
                 "Each server is asked for 10 popular sites three times. \"Typical\" is the middle time; \"first lookup\" is the first round, before the server could cache the names. Only these names are sent, and only when you run the test.",
                 "Her sunucuya 10 yaygın site üçer kez sorulur. \"Tipik\" ortanca süredir; \"ilk sorgu\", sunucu adları önbelleğe almadan önceki ilk turdur. Yalnızca bu adlar ve yalnızca testi başlattığınızda gönderilir.",
             )}
+        }
+    }
+}
+
+// ------------------------------------------------------------------ Firewall (read-only)
+
+#[component]
+fn FirewallPage() -> Element {
+    use asbrun::firewall as fw;
+    let ui = use_ui();
+    let p = ui.pal();
+    let mut data = use_signal(|| None::<Result<fw::Status, String>>);
+    let mut loading = use_signal(|| false);
+    let mut at = use_signal(|| None::<String>);
+    let mut tab = use_signal(|| 0usize);
+    let load = move || {
+        if loading() {
+            return;
+        }
+        loading.set(true);
+        spawn(async move {
+            let demo = crate::app::screenshot_mode();
+            let got = crate::worker::blocking(move || if demo { Ok(fw::demo()) } else { fw::read().map_err(|e| format!("{e:#}")) }).await.and_then(|r| r);
+            data.set(Some(got));
+            at.set(Some(crate::app::now()));
+            loading.set(false);
+        });
+    };
+    use_hook(load);
+    let allow = tab() == 0;
+    rsx! {
+        Head {
+            title: ts("Firewall", "Güvenlik duvarı").to_string(),
+            sub: ts("See whether the firewall is on and what it lets in.", "Güvenlik duvarının açık olup olmadığını ve neye izin verdiğini görün.").to_string(),
+            if let Some(at) = at() {
+                span { class: "note", style: "margin-bottom:9px", {t!("Updated {at}", "Güncellendi {at}")} }
+            }
+            button { class: btn("btn", loading()), onclick: move |_| { let mut l = load; l() },
+                Icon { name: "refresh", color: p.text.to_string(), size: 15, weight: 2.0 }
+                {ts("Refresh", "Yenile")}
+            }
+        }
+        div { class: "content",
+            match data() {
+                None => rsx! { div { class: "empty", div { class: "t", {ts("Reading the firewall settings…", "Güvenlik duvarı ayarları okunuyor…")} } } },
+                Some(Err(e)) => rsx! {
+                    div { class: "empty",
+                        div { class: "t", {ts("Couldn't read the firewall settings", "Güvenlik duvarı ayarları okunamadı")} }
+                        div { class: "mono", style: "max-width:560px", "{e}" }
+                    }
+                },
+                Some(Ok(s)) => {
+                    let (headline, detail) = fw::verdict(&s);
+                    let groups = fw::groups(&s.rules, allow);
+                    let n_allow = fw::groups(&s.rules, true).len();
+                    let n_block = fw::groups(&s.rules, false).len();
+                    let tabs = vec![t!("Allowed in ({n_allow})", "İzinli ({n_allow})"), t!("Blocked ({n_block})", "Engelli ({n_block})")];
+                    let has_profiles = s.profiles.iter().any(|p| p.kind != fw::ProfileKind::Single);
+                    rsx! {
+                        div { class: "band soft",
+                            div { class: "grow", div { class: "t", "{headline}" } div { class: "d", "{detail}" } }
+                        }
+                        if has_profiles {
+                            div { class: "stats",
+                                for pr in s.profiles.clone() {
+                                    div { key: "{pr.kind:?}", class: if pr.active { "stat on" } else { "stat" },
+                                        div { class: "k", {if pr.active { t!("{} · in use", "{} · kullanılıyor", fw::profile_name(pr.kind)) } else { fw::profile_name(pr.kind).to_string() }} }
+                                        div { class: "v", {if pr.enabled { ts("On", "Açık") } else { ts("Off", "Kapalı") }} }
+                                        div { class: "s",
+                                            {if pr.active && pr.enabled && pr.inbound_block == Some(true) {
+                                                ts("in blocked, out allowed", "gelen engelli, giden serbest")
+                                            } else {
+                                                fw::profile_hint(pr.kind)
+                                            }}
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if !s.backend.is_empty() {
+                            div { style: "display:flex;justify-content:space-between;align-items:center",
+                                div { class: "cap", style: "margin:0 0 0 4px",
+                                    {if has_profiles { ts("Rules for this network", "Bu ağın kuralları") } else { ts("Rules", "Kurallar") }}
+                                }
+                                Seg { items: tabs, on: tab(), onpick: move |i| tab.set(i) }
+                            }
+                            if groups.is_empty() {
+                                div { class: "empty", style: "flex:none;height:100px",
+                                    div { {if allow { ts("No rule lets incoming connections in.", "Gelen bağlantılara izin veren kural yok.") } else { ts("No blocking rule.", "Engelleme kuralı yok.") }} }
+                                }
+                            } else {
+                                div { class: "group fwlist",
+                                    for g in groups {
+                                        div { key: "{g.name}", class: "row",
+                                            span { class: "grow ell", "{g.name}" }
+                                            span { class: "val ell", style: "max-width:300px", {g.detail()} }
+                                            span { class: "tag line",
+                                                {if !g.system { ts("app", "uygulama") } else if cfg!(windows) { "Windows" } else { ts("system", "sistem") }}
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        p { class: "note",
+                            {ts(
+                                "Read-only: Asbrun only reads the firewall's settings and rules, and changes nothing. Only enabled rules for incoming connections on the network in use are listed, merged per app; outgoing rules are left out because outgoing traffic is usually allowed.",
+                                "Yalnızca okur: Asbrun güvenlik duvarının ayarlarını ve kurallarını okur, hiçbir şeyi değiştirmez. Yalnızca kullanılan ağda gelen bağlantılar için etkin kurallar, uygulama başına birleştirilerek listelenir; giden trafiğe genellikle izin verildiğinden giden kurallar gösterilmez.",
+                            )}
+                        }
+                    }
+                }
+            }
         }
     }
 }

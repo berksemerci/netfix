@@ -16,6 +16,7 @@ pub mod diagnose;
 pub mod dnsbench;
 pub mod elevate;
 pub mod ethernet;
+pub mod firewall;
 pub mod history;
 pub mod hosts;
 pub mod live;

@@ -1043,3 +1043,16 @@ pub fn ethernet_links() -> Result<Vec<crate::ethernet::Link>> {
 pub fn connections() -> Result<Vec<crate::connections::Conn>> {
     Ok(crate::connections::parse_ss(&run("ss", &["-tunapH"])?))
 }
+
+/// ufw or firewalld state and inbound rules, when installed (read-only).
+pub fn firewall() -> Result<crate::firewall::Status> {
+    if exists("ufw") {
+        return Ok(crate::firewall::parse_ufw(&run("ufw", &["status", "verbose"])?));
+    }
+    if exists("firewall-cmd") {
+        let state = run("firewall-cmd", &["--state"]).unwrap_or_default();
+        let list = run("firewall-cmd", &["--list-all"]).unwrap_or_default();
+        return Ok(crate::firewall::parse_firewalld(&state, &list));
+    }
+    Ok(crate::firewall::Status { backend: String::new(), profiles: Vec::new(), network: None, rules: Vec::new() })
+}
