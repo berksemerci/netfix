@@ -28,6 +28,7 @@ pub fn page(p: Page) -> Element {
         Page::Hosts => rsx! { HostsPage {} },
         Page::Devices => rsx! { Devices {} },
         Page::Ethernet => rsx! { EthernetPage {} },
+        Page::Live => rsx! { LivePage {} },
         Page::Dns => rsx! { Dns {} },
         Page::Proxy => rsx! { Proxy {} },
         Page::Profiles => rsx! { Profiles {} },
@@ -120,10 +121,6 @@ fn planned(p: Page) -> (&'static str, Vec<(&'static str, &'static str)>) {
                 f("DNS leak test", "DNS sızıntı testi", "Which resolvers really answer your lookups.", "Sorgularınızı gerçekte hangi sunucuların yanıtladığı."),
                 f("VPN detection", "VPN algılama", "Whether traffic goes through a VPN.", "Trafiğin VPN üzerinden gidip gitmediği."),
             ],
-        ),
-        Page::Live => (
-            ts("Watch traffic on your adapters as it happens.", "Bağdaştırıcılarınızdaki trafiği anlık izleyin."),
-            vec![f("Network monitor", "Ağ izleyici", "Live download and upload per adapter.", "Bağdaştırıcı başına anlık indirme ve yükleme.")],
         ),
         Page::Apps => (
             ts("Which apps use the network, and where they connect.", "Hangi uygulamaların ağı kullandığı ve nereye bağlandığı."),
@@ -1031,6 +1028,206 @@ fn BenchResults(r: Vec<asbrun::dnsbench::Outcome>) -> Element {
                 "Each server is asked for 10 popular sites three times. \"Typical\" is the middle time; \"first lookup\" is the first round, before the server could cache the names. Only these names are sent, and only when you run the test.",
                 "Her sunucuya 10 yaygın site üçer kez sorulur. \"Tipik\" ortanca süredir; \"ilk sorgu\", sunucu adları önbelleğe almadan önceki ilk turdur. Yalnızca bu adlar ve yalnızca testi başlattığınızda gönderilir.",
             )}
+        }
+    }
+}
+
+// ------------------------------------------------------------------ Live monitor
+
+/// Live traffic of one adapter while the page is open.
+#[derive(Clone, PartialEq, Default)]
+struct Track {
+    /// (download, upload) bits/s, oldest first, at most 60.
+    hist: Vec<(f64, f64)>,
+    last: Option<(std::time::Instant, asbrun::live::Counter)>,
+    first: Option<(std::time::Instant, asbrun::live::Counter)>,
+    peak: (f64, f64),
+}
+
+#[component]
+fn LivePage() -> Element {
+    use asbrun::live;
+    use std::collections::BTreeMap;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
+    let ui = use_ui();
+    let p = ui.pal();
+    let mut picked = use_signal(|| 0usize);
+    let mut paused = use_signal(|| false);
+    let mut tracks = use_signal(BTreeMap::<String, Track>::new);
+    let mut error = use_signal(|| None::<String>);
+    let cancel = use_hook(|| Arc::new(AtomicBool::new(false)));
+    {
+        let cancel = cancel.clone();
+        use_drop(move || cancel.store(true, Ordering::Relaxed));
+    }
+    use_hook(move || {
+        if ui.adapters.peek().is_none() {
+            ui.load_adapters();
+        }
+        if crate::app::screenshot_mode() {
+            let hist = live::demo_series();
+            let peak = hist.iter().fold((0.0f64, 0.0f64), |a, b| (a.0.max(b.0), a.1.max(b.1)));
+            let now = std::time::Instant::now();
+            let c = |rx, tx| live::Counter { name: "Ethernet".into(), rx_bytes: rx, tx_bytes: tx };
+            let t = Track { hist, last: Some((now, c(388_000_000, 24_000_000))), first: Some((now - std::time::Duration::from_secs(128), c(0, 0))), peak };
+            tracks.write().insert("Ethernet".into(), t);
+            return;
+        }
+        let queue: Arc<Mutex<Vec<live::Snapshot>>> = Arc::default();
+        let (q, c) = (queue.clone(), cancel.clone());
+        let failed: Arc<Mutex<Option<String>>> = Arc::default();
+        let f2 = failed.clone();
+        std::thread::spawn(move || {
+            if let Err(e) = live::watch(&c, &mut |s| {
+                q.lock().unwrap_or_else(|e| e.into_inner()).push(s);
+                true
+            }) {
+                *f2.lock().unwrap_or_else(|e| e.into_inner()) = Some(format!("{e:#}"));
+            }
+        });
+        let cancel = cancel.clone();
+        spawn(async move {
+            while !cancel.load(Ordering::Relaxed) {
+                crate::worker::sleep(std::time::Duration::from_millis(300)).await;
+                if let Some(e) = failed.lock().unwrap_or_else(|e| e.into_inner()).take() {
+                    error.set(Some(e));
+                }
+                let snaps: Vec<live::Snapshot> = std::mem::take(&mut *queue.lock().unwrap_or_else(|e| e.into_inner()));
+                if snaps.is_empty() {
+                    continue;
+                }
+                let frozen = *paused.peek();
+                let mut map = tracks.write();
+                for s in snaps {
+                    for cur in s.counters {
+                        let t = map.entry(cur.name.clone()).or_default();
+                        if let Some((at, prev)) = &t.last {
+                            let (rx, tx) = live::rates(prev, &cur, s.at.duration_since(*at).as_secs_f64());
+                            if !frozen {
+                                t.hist.push((rx, tx));
+                                if t.hist.len() > 60 {
+                                    t.hist.remove(0);
+                                }
+                                t.peak = (t.peak.0.max(rx), t.peak.1.max(tx));
+                            }
+                        }
+                        if t.first.is_none() {
+                            t.first = Some((s.at, cur.clone()));
+                        }
+                        t.last = Some((s.at, cur));
+                    }
+                }
+            }
+        });
+    });
+    // Adapters to offer: up and physical, the one in use first.
+    let adapters: Vec<(String, String)> = ui
+        .adapters
+        .read()
+        .as_ref()
+        .and_then(|r| r.as_ref().ok())
+        .map(|l| l.iter().filter(|a| a.up && !a.is_virtual).map(|a| (a.name.clone(), asbrun::live::counter_name(a))).collect())
+        .unwrap_or_default();
+    let adapters = if crate::app::screenshot_mode() { vec![("Ethernet".to_string(), "Ethernet".to_string()), ("Wi-Fi".to_string(), "Wi-Fi".to_string())] } else { adapters };
+    let idx = picked().min(adapters.len().saturating_sub(1));
+    let names: Vec<String> = adapters.iter().map(|a| a.0.clone()).collect();
+    let key = adapters.get(idx).map(|a| a.1.clone()).unwrap_or_default();
+    let t = tracks.read().get(&key).cloned().unwrap_or_default();
+    let now = t.hist.last().copied();
+    let dash = || "—".to_string();
+    let (total_rx, total_tx) = match (&t.first, &t.last) {
+        (Some((_, f)), Some((_, l))) => (l.rx_bytes.saturating_sub(f.rx_bytes) as f64, l.tx_bytes.saturating_sub(f.tx_bytes) as f64),
+        _ => (0.0, 0.0),
+    };
+    let top = live::nice_max(t.hist.iter().fold(0.0f64, |m, s| m.max(s.0).max(s.1)));
+    let (w, h) = (600.0f64, 150.0f64);
+    let pt = |i: usize, v: f64| {
+        let x = w - (t.hist.len() - 1 - i) as f64 * (w / 59.0);
+        let y = h - 1.0 - (v / top).min(1.0) * (h - 12.0);
+        (x, y)
+    };
+    let line = |sel: fn(&(f64, f64)) -> f64| -> String {
+        t.hist.iter().enumerate().map(|(i, s)| { let (x, y) = pt(i, sel(s)); format!("{}{x:.1} {y:.1}", if i == 0 { "M" } else { " L" }) }).collect()
+    };
+    let down = line(|s| s.0);
+    let up = line(|s| s.1);
+    let area = if t.hist.len() > 1 {
+        let (x0, _) = pt(0, 0.0);
+        format!("{down} L{w:.1} {:.1} L{x0:.1} {:.1} Z", h - 1.0, h - 1.0)
+    } else {
+        String::new()
+    };
+    let fill = if ui.dark.read().to_owned() { "rgba(241,239,234,0.10)" } else { "rgba(20,20,19,0.08)" };
+    let grid = if ui.dark.read().to_owned() { "#333331" } else { "#DDD9D0" };
+    let top_label = live::fmt_bps(top);
+    rsx! {
+        Head {
+            title: ts("Live monitor", "Canlı izleme").to_string(),
+            sub: ts("Watch traffic on your adapters as it happens.", "Bağdaştırıcılarınızdaki trafiği anlık izleyin.").to_string(),
+            if names.len() > 1 {
+                Seg { items: names.clone(), on: idx, onpick: move |i| picked.set(i) }
+            }
+            button { class: "btn", onclick: move |_| paused.set(!paused()),
+                if paused() { {ts("Resume", "Devam et")} } else { {ts("Pause", "Duraklat")} }
+            }
+        }
+        div { class: "content",
+            if let Some(e) = error() {
+                div { class: "band soft", div { class: "grow", div { class: "t", {ts("Live monitoring stopped", "Canlı izleme durdu")} } div { class: "d", "{e}" } } }
+            }
+            if adapters.is_empty() {
+                div { class: "empty", div { class: "t", {ts("No connected adapter", "Bağlı bağdaştırıcı yok")} } }
+            } else {
+                div { class: "stats",
+                    div { class: "stat", div { class: "k", {ts("↓ Download now", "↓ Anlık indirme")} }
+                        div { class: "v big", {now.map(|n| live::fmt_bps(n.0)).unwrap_or_else(dash)} }
+                        div { class: "s", {now.map(|n| format!("{}/s", live::fmt_bytes(n.0 / 8.0))).unwrap_or_default()} } }
+                    div { class: "stat", div { class: "k", {ts("↑ Upload now", "↑ Anlık yükleme")} }
+                        div { class: "v big", {now.map(|n| live::fmt_bps(n.1)).unwrap_or_else(dash)} }
+                        div { class: "s", {now.map(|n| format!("{}/s", live::fmt_bytes(n.1 / 8.0))).unwrap_or_default()} } }
+                    div { class: "stat", div { class: "k", {ts("Peak", "En yüksek")} }
+                        div { class: "v big", {if t.hist.is_empty() { dash() } else { format!("{:.0} / {:.0}", t.peak.0 / 1e6, t.peak.1 / 1e6) }} }
+                        div { class: "s", {ts("Mbit/s ↓ / ↑", "Mbit/s ↓ / ↑")} } }
+                    div { class: "stat", div { class: "k", {ts("Since you opened", "Açtığınızdan beri")} }
+                        div { class: "v big", {live::fmt_bytes(total_rx + total_tx)} }
+                        div { class: "s", {format!("↓ {} · ↑ {}", live::fmt_bytes(total_rx), live::fmt_bytes(total_tx))} } }
+                }
+                div { class: "group", style: "padding:12px 14px",
+                    div { style: "display:flex;justify-content:space-between;margin-bottom:6px",
+                        span { class: "note", if paused() { {ts("Paused", "Duraklatıldı")} } else { {ts("Last 60 seconds", "Son 60 saniye")} } }
+                        span { class: "note", style: "display:flex;align-items:center;gap:6px",
+                            span { style: "width:12px;height:2px;background:{p.text}" }
+                            {ts("Download", "İndirme")}
+                            span { style: "width:12px;height:0;border-top:2px dashed {p.faint};margin-left:8px" }
+                            {ts("Upload", "Yükleme")}
+                            span { style: "margin-left:8px", {t!("scale {}", "ölçek {}", top_label)} }
+                        }
+                    }
+                    if t.hist.len() < 2 {
+                        div { class: "empty", style: "height:150px;flex:none", div { {ts("Collecting the first readings…", "İlk ölçümler alınıyor…")} } }
+                    } else {
+                        svg { view_box: "0 0 600 150", width: "100%", height: "150",
+                            line { x1: "0", y1: "11", x2: "600", y2: "11", stroke: "{grid}", stroke_width: "1" }
+                            line { x1: "0", y1: "80", x2: "600", y2: "80", stroke: "{grid}", stroke_width: "1" }
+                            line { x1: "0", y1: "149", x2: "600", y2: "149", stroke: "{grid}", stroke_width: "1" }
+                            path { d: "{area}", fill: "{fill}" }
+                            path { d: "{down}", fill: "none", stroke: "{p.text}", stroke_width: "2" }
+                            path { d: "{up}", fill: "none", stroke: "{p.faint}", stroke_width: "1.5", stroke_dasharray: "4 3" }
+                        }
+                        div { style: "display:flex;justify-content:space-between;margin-top:2px",
+                            span { class: "note", {ts("60 s ago", "60 sn önce")} }
+                            span { class: "note", {ts("now", "şimdi")} }
+                        }
+                    }
+                }
+                p { class: "note",
+                    {ts(
+                        "Updated every second from the adapter's own byte counters: all traffic on the adapter, from every app. Nothing is saved; the graph lives in memory and stops when you leave this page.",
+                        "Her saniye bağdaştırıcının kendi bayt sayaçlarından güncellenir: bağdaştırıcıdaki tüm uygulamaların trafiği. Hiçbir şey kaydedilmez; grafik bellekte tutulur ve bu sayfadan çıkınca durur.",
+                    )}
+                }
+            }
         }
     }
 }

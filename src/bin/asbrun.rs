@@ -71,6 +71,8 @@ enum Cmd {
         /// Host name or IPv4 address
         target: String,
     },
+    /// Show download and upload speed of the adapter in use, every second (Ctrl+C stops)
+    Live,
     /// Check the Ethernet cable: link speed, duplex and error counters
     Ethernet {
         /// Also watch the error counters for 10 seconds
@@ -112,7 +114,7 @@ impl Cmd {
             Cmd::ProxyClear => Action::ClearProxy,
             Cmd::Status => Action::Status,
             Cmd::Restore => Action::RestoreBackup,
-            Cmd::Wifi | Cmd::Adapters { .. } | Cmd::Ping { .. } | Cmd::Trace { .. } | Cmd::DnsBench | Cmd::Hosts | Cmd::Devices | Cmd::Ethernet { .. } | Cmd::Backup | Cmd::About | Cmd::Licenses => return None,
+            Cmd::Wifi | Cmd::Adapters { .. } | Cmd::Ping { .. } | Cmd::Trace { .. } | Cmd::DnsBench | Cmd::Hosts | Cmd::Devices | Cmd::Ethernet { .. } | Cmd::Live | Cmd::Backup | Cmd::About | Cmd::Licenses => return None,
         })
     }
 }
@@ -156,6 +158,29 @@ fn ping_command(target: &str, count: usize) {
     // The per-ping lines were already printed; show the summary lines only.
     for line in report.lines().skip(1 + replies.len()) {
         println!("{line}");
+    }
+}
+
+fn live_command() {
+    use asbrun::live;
+    let adapters = asbrun::adapters::read().unwrap_or_else(|e| fail(format!("{e:#}")));
+    let Some(a) = adapters.iter().find(|a| a.in_use()) else { fail(asbrun::ts("Not connected to a network.", "Bir ağa bağlı değilsiniz.")) };
+    let name = live::counter_name(a);
+    println!("→ {} ({})", a.name, asbrun::ts("Ctrl+C stops", "durdurmak için Ctrl+C"));
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let mut prev: Option<(std::time::Instant, live::Counter)> = None;
+    let res = live::watch(&cancel, &mut |snap| {
+        if let Some(cur) = snap.counters.into_iter().find(|c| c.name == name) {
+            if let Some((t, p)) = &prev {
+                let (rx, tx) = live::rates(p, &cur, snap.at.duration_since(*t).as_secs_f64());
+                println!("  ↓ {:>14}   ↑ {:>14}", live::fmt_bps(rx), live::fmt_bps(tx));
+            }
+            prev = Some((snap.at, cur));
+        }
+        true
+    });
+    if let Err(e) = res {
+        fail(format!("{e:#}"));
     }
 }
 
@@ -329,6 +354,7 @@ fn main() {
         Cmd::Trace { target } => return trace_command(&target),
         Cmd::DnsBench => return dns_bench_command(),
         Cmd::Ethernet { watch } => return ethernet_command(watch),
+        Cmd::Live => return live_command(),
         Cmd::Devices => match asbrun::devices::scan() {
             Ok(lan) => return print_out(&asbrun::devices::report(&lan)),
             Err(e) => fail(format!("{e:#}")),

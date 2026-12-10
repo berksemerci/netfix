@@ -14,7 +14,7 @@ mod worker;
 
 /// What components use: the parts of Dioxus this app needs.
 mod ui {
-    pub use dioxus_core::{spawn, use_hook, Element, EventHandler};
+    pub use dioxus_core::{spawn, use_drop, use_hook, Element, EventHandler};
     pub use dioxus_core_macro::{component, rsx, Props};
     pub use dioxus_hooks::*;
     pub use dioxus_html as dioxus_elements;

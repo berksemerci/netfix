@@ -16,6 +16,7 @@ pub mod dnsbench;
 pub mod elevate;
 pub mod ethernet;
 pub mod hosts;
+pub mod live;
 pub mod platform;
 pub mod probe;
 pub mod settings;

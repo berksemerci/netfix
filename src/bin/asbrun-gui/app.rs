@@ -55,7 +55,7 @@ impl Page {
             Page::Ping => ts("Ping & traceroute", "Ping ve izleme"),
             Page::Bench => ts("DNS benchmark", "DNS karşılaştırma"),
             Page::Privacy => ts("Privacy check", "Gizlilik kontrolü"),
-            Page::Live => ts("Live traffic", "Canlı trafik"),
+            Page::Live => ts("Live monitor", "Canlı izleme"),
             Page::Apps => ts("Apps & connections", "Uygulamalar"),
             Page::Usage => ts("Usage & limits", "Kullanım ve limit"),
             Page::History => ts("History", "Geçmiş"),
