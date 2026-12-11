@@ -153,6 +153,13 @@ input { font-family: inherit; }
 .stat.on { border: 2px solid var(--text); }
 .fwlist .row { gap: 12px; font-size: 13px; }
 .fwlist, .apps, .hist, .ethtab, .usage { flex-shrink: 0; }
+.privlist { flex-shrink: 0; }
+.privlist .row { gap: 12px; align-items: flex-start; padding-top: 11px; padding-bottom: 11px; }
+.privlist .mark { width: 16px; flex: none; text-align: center; color: var(--faint); font-weight: 600; }
+.privlist .mark.bad { color: var(--text); }
+.privlist .t { font-size: 13px; font-weight: 600; }
+.privlist .d { font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+.tag.line.strong { border-color: var(--text); }
 .copyable { display: flex; align-items: center; gap: 6px; cursor: default; }
 .copyable:hover { color: var(--text); }
 .mono { font-family: 'Cascadia Mono', Consolas, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 12.5px; }

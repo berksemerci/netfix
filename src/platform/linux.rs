@@ -1056,3 +1056,11 @@ pub fn firewall() -> Result<crate::firewall::Status> {
     }
     Ok(crate::firewall::Status { backend: String::new(), profiles: Vec::new(), network: None, rules: Vec::new() })
 }
+
+/// Which adapter carries internet traffic (a route lookup for public
+/// addresses, nothing is sent) and whether DNS over TLS is on (read-only).
+pub fn privacy_routes() -> Result<crate::privacy::Routes> {
+    let get = |args: &[&str]| run("ip", args).ok().and_then(|o| crate::privacy::parse_ip_route_get(&o));
+    let dot = if exists("resolvectl") { run("resolvectl", &["status"]).ok().and_then(|o| crate::privacy::parse_resolvectl_dot(&o)) } else { None };
+    Ok(crate::privacy::Routes { v4: get(&["-j", "route", "get", "1.1.1.1"]), v6: get(&["-j", "-6", "route", "get", "2606:4700:4700::1111"]), encrypted_dns: dot })
+}

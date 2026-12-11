@@ -1407,3 +1407,30 @@ ConvertTo-Json -InputObject ([ordered]@{ cur = $cur; net = [string]$net; profile
     let out = run("powershell", &["-NoProfile", "-NonInteractive", "-Command", SCRIPT])?;
     crate::firewall::parse_windows_json(&out).ok_or_else(|| anyhow::anyhow!("{}", crate::ts("Couldn't read the Windows Firewall settings.", "Windows Güvenlik Duvarı ayarları okunamadı.")))
 }
+
+/// Which adapter carries internet traffic (a route lookup for public
+/// addresses, nothing is sent) and whether encrypted DNS is on (read-only).
+pub fn privacy_routes() -> Result<crate::privacy::Routes> {
+    const SCRIPT: &str = r#"$ErrorActionPreference = 'SilentlyContinue'
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+$v4 = @(Find-NetRoute -RemoteIPAddress 1.1.1.1)[0].InterfaceAlias
+$v6 = @(Find-NetRoute -RemoteIPAddress 2606:4700:4700::1111)[0].InterfaceAlias
+$p = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\Dnscache\Parameters'
+$doh = ($p.DohPolicy -eq 2 -or $p.DohPolicy -eq 3 -or $p.EnableAutoDoh -eq 2)
+$inuse = @(Get-DnsClientServerAddress | ForEach-Object { $_.ServerAddresses })
+foreach ($k in @(Get-ChildItem 'HKLM:\SYSTEM\CurrentControlSet\Services\Dnscache\InterfaceSpecificParameters' -Recurse | Where-Object { $_.PSPath -match 'DohInterfaceSettings\\Doh6?\\' })) {
+  $f = (Get-ItemProperty $k.PSPath).DohFlags
+  if ($f -and $f -ne 0 -and $inuse -contains $k.PSChildName) { $doh = $true }
+}
+ConvertTo-Json -InputObject ([ordered]@{ v4 = [string]$v4; v6 = [string]$v6; doh = [bool]$doh }) -Compress"#;
+    #[derive(serde::Deserialize)]
+    struct Raw {
+        v4: Option<String>,
+        v6: Option<String>,
+        doh: Option<bool>,
+    }
+    let out = run("powershell", &["-NoProfile", "-NonInteractive", "-Command", SCRIPT])?;
+    let r: Raw = serde_json::from_str(out.trim().trim_start_matches('\u{feff}'))?;
+    let some = |s: Option<String>| s.filter(|s| !s.is_empty());
+    Ok(crate::privacy::Routes { v4: some(r.v4), v6: some(r.v6), encrypted_dns: r.doh })
+}

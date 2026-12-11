@@ -682,3 +682,10 @@ pub fn firewall() -> Result<crate::firewall::Status> {
     let apps = run(FW, &["--listapps"]).unwrap_or_default();
     Ok(crate::firewall::parse_socketfilterfw(&state, &apps))
 }
+
+/// Which adapter carries internet traffic (a route lookup for public
+/// addresses, nothing is sent). Encrypted DNS profiles aren't read.
+pub fn privacy_routes() -> Result<crate::privacy::Routes> {
+    let get = |args: &[&str]| run("route", args).ok().and_then(|o| crate::privacy::parse_route_get_iface(&o));
+    Ok(crate::privacy::Routes { v4: get(&["-n", "get", "1.1.1.1"]), v6: get(&["-n", "get", "-inet6", "2606:4700:4700::1111"]), encrypted_dns: None })
+}

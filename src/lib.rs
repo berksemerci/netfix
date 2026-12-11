@@ -21,6 +21,7 @@ pub mod history;
 pub mod hosts;
 pub mod live;
 pub mod platform;
+pub mod privacy;
 pub mod probe;
 pub mod settings;
 pub mod third_party;

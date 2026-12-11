@@ -76,7 +76,7 @@ impl Page {
     }
 
     /// Debug builds: `ASBRUN_DEV_PAGE=<key>` opens this page first.
-    fn from_key(k: &str) -> Option<Page> {
+    pub fn from_key(k: &str) -> Option<Page> {
         Some(match k {
             "overview" => Page::Overview,
             "smart" | "repair" => Page::Smart,

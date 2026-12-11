@@ -32,6 +32,7 @@ pub fn page(p: Page) -> Element {
         Page::Usage => rsx! { UsagePage {} },
         Page::Apps => rsx! { AppsPage {} },
         Page::Firewall => rsx! { FirewallPage {} },
+        Page::Privacy => rsx! { PrivacyPage {} },
         Page::History => rsx! { HistoryPage {} },
         Page::Dns => rsx! { Dns {} },
         Page::Proxy => rsx! { Proxy {} },
@@ -117,14 +118,6 @@ fn planned(p: Page) -> (&'static str, Vec<(&'static str, &'static str)>) {
         Page::Bench => (
             ts("Find the fastest DNS server from where you are.", "Bulunduğunuz yerden en hızlı DNS sunucusunu bulun."),
             vec![f("DNS benchmark", "DNS karşılaştırma", "Times lookups on popular resolvers and your own.", "Popüler sunucularda ve sizinkinde sorgu sürelerini ölçer.")],
-        ),
-        Page::Privacy => (
-            ts("See what your connection reveals.", "Bağlantınızın neleri açığa çıkardığını görün."),
-            vec![
-                f("Network privacy check", "Ağ gizlilik kontrolü", "Public IP, DNS and proxy at a glance.", "Genel IP, DNS ve proxy tek bakışta."),
-                f("DNS leak test", "DNS sızıntı testi", "Which resolvers really answer your lookups.", "Sorgularınızı gerçekte hangi sunucuların yanıtladığı."),
-                f("VPN detection", "VPN algılama", "Whether traffic goes through a VPN.", "Trafiğin VPN üzerinden gidip gitmediği."),
-            ],
         ),
         Page::Ethernet => (
             ts("Check the cable connection.", "Kablolu bağlantıyı kontrol edin."),
@@ -1010,6 +1003,94 @@ fn BenchResults(r: Vec<asbrun::dnsbench::Outcome>) -> Element {
                 "Each server is asked for 10 popular sites three times. \"Typical\" is the middle time; \"first lookup\" is the first round, before the server could cache the names. Only these names are sent, and only when you run the test.",
                 "Her sunucuya 10 yaygın site üçer kez sorulur. \"Tipik\" ortanca süredir; \"ilk sorgu\", sunucu adları önbelleğe almadan önceki ilk turdur. Yalnızca bu adlar ve yalnızca testi başlattığınızda gönderilir.",
             )}
+        }
+    }
+}
+
+// ------------------------------------------------------------------ Privacy check (local)
+
+#[component]
+fn PrivacyPage() -> Element {
+    use asbrun::privacy::{self as pv, Level};
+    let ui = use_ui();
+    let p = ui.pal();
+    let mut data = use_signal(|| None::<Result<Vec<pv::Item>, String>>);
+    let mut loading = use_signal(|| false);
+    let mut at = use_signal(|| None::<String>);
+    let load = move || {
+        if loading() {
+            return;
+        }
+        loading.set(true);
+        spawn(async move {
+            let demo = crate::app::screenshot_mode();
+            let got = crate::worker::blocking(move || if demo { Ok(pv::demo()) } else { pv::read().map_err(|e| format!("{e:#}")) }).await.and_then(|r| r);
+            data.set(Some(got));
+            at.set(Some(crate::app::now()));
+            loading.set(false);
+        });
+    };
+    use_hook(load);
+    rsx! {
+        Head {
+            title: ts("Privacy check", "Gizlilik kontrolü").to_string(),
+            sub: ts("What your settings reveal, checked on this computer.", "Ayarlarınızın neyi açığa verdiği, bu bilgisayarda kontrol edilir.").to_string(),
+            if let Some(at) = at() {
+                span { class: "note", style: "margin-bottom:9px", {t!("Checked {at}", "Kontrol edildi {at}")} }
+            }
+            button { class: btn("btn", loading()), onclick: move |_| { let mut l = load; l() },
+                Icon { name: "refresh", color: p.text.to_string(), size: 15, weight: 2.0 }
+                {ts("Check again", "Yeniden kontrol et")}
+            }
+        }
+        div { class: "content",
+            match data() {
+                None => rsx! { div { class: "empty", div { class: "t", {ts("Checking your settings…", "Ayarlarınız kontrol ediliyor…")} } } },
+                Some(Err(e)) => rsx! {
+                    div { class: "empty",
+                        div { class: "t", {ts("Couldn't read the network settings", "Ağ ayarları okunamadı")} }
+                        div { class: "mono", style: "max-width:560px", "{e}" }
+                    }
+                },
+                Some(Ok(items)) => {
+                    let (headline, detail) = pv::summary(&items);
+                    rsx! {
+                        div { class: "band soft",
+                            div { class: "grow", div { class: "t", "{headline}" } div { class: "d", "{detail}" } }
+                        }
+                        div { class: "group privlist",
+                            for (i, it) in items.into_iter().enumerate() {
+                                div { key: "{i}", class: "row",
+                                    span { class: "mark",
+                                        Icon {
+                                            name: match it.level { Level::Ok => "check", Level::Check => "info", Level::Info => "dash" },
+                                            color: if it.level == Level::Check { p.text.to_string() } else { p.faint.to_string() },
+                                            size: 16,
+                                            weight: 2.0,
+                                        }
+                                    }
+                                    div { class: "grow",
+                                        div { class: "t", "{it.title}" }
+                                        div { class: "d", "{it.detail}" }
+                                    }
+                                    if let Some(key) = it.fix_page.filter(|_| it.level == Level::Check) {
+                                        button { class: "btn sm", onclick: move |_| { if let Some(pg) = Page::from_key(key) { ui.go(pg) } }, {ts("Open", "Aç")} }
+                                    }
+                                    span { class: if it.level == Level::Check { "tag line strong" } else { "tag line" },
+                                        {match it.level { Level::Ok => ts("OK", "Tamam"), Level::Check => ts("Check", "Kontrol et"), Level::Info => ts("Info", "Bilgi") }}
+                                    }
+                                }
+                            }
+                        }
+                        p { class: "note",
+                            {ts(
+                                "Checked on this computer only: Asbrun reads your DNS, VPN, proxy and IPv6 settings and asks the system which adapter would carry internet traffic. Nothing is sent and nothing is saved. It can't see your public IP or what really reaches a server; an online leak test can.",
+                                "Yalnızca bu bilgisayarda kontrol edilir: Asbrun DNS, VPN, proxy ve IPv6 ayarlarınızı okur ve internet trafiğini hangi bağdaştırıcının taşıyacağını sisteme sorar. Hiçbir şey gönderilmez, kaydedilmez. Genel IP'nizi ya da bir sunucuya gerçekte neyin ulaştığını göremez; bunu çevrimiçi bir sızıntı testi yapabilir.",
+                            )}
+                        }
+                    }
+                }
+            }
         }
     }
 }
