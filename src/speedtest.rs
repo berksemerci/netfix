@@ -363,7 +363,9 @@ const NULL_DEVICE: &str = if cfg!(windows) { "NUL" } else { "/dev/null" };
 fn curl(curl: &Path, bytes: u64, count: u32, body: Option<&Path>, cancel: &AtomicBool, on: &mut dyn FnMut(Transfer)) -> Result<()> {
     let mut args: Vec<String> = ["-s", "--connect-timeout", "10", "-m", "60", "-D", "-", "-w", WRITE_OUT].iter().map(|s| s.to_string()).collect();
     if let Some(b) = body {
-        args.extend(["--data-binary".into(), format!("@{}", b.display()), "-H".into(), "Content-Type: text/plain;charset=UTF-8".into()]);
+        // No `Expect: 100-continue` (curl adds it for bodies over 1 MB): the
+        // interim 100 reply would end the timing before the body is sent.
+        args.extend(["--data-binary".into(), format!("@{}", b.display()), "-H".into(), "Content-Type: text/plain;charset=UTF-8".into(), "-H".into(), "Expect:".into()]);
     }
     let url = format!("{}?bytes={bytes}", if body.is_some() { UP_URL } else { DOWN_URL });
     for _ in 0..count {
@@ -697,7 +699,7 @@ mod tests {
         assert_eq!(scale(99.0, &[10.0, 20.0], &[2, 1, 0]), 0);
     }
 
-    /// Sends two empty requests, one 100 kB download and one 100 kB upload
+    /// Sends two empty requests, one 100 kB download and one 2 MB upload
     /// to speed.cloudflare.com. Run by hand: `cargo test -- --ignored live_small`.
     #[test]
     #[ignore]
@@ -707,14 +709,15 @@ mod tests {
         let mut got = Vec::new();
         curl(&bin, 0, 2, None, &cancel, &mut |t| got.push(t)).unwrap();
         curl(&bin, 100_000, 1, None, &cancel, &mut |t| got.push(t)).unwrap();
-        let body = Body::new(100_000).unwrap();
-        curl(&bin, 100_000, 1, Some(&body.0), &cancel, &mut |t| got.push(t)).unwrap();
+        // Over 1 MB, where curl would otherwise send `Expect: 100-continue`.
+        let body = Body::new(2_000_000).unwrap();
+        curl(&bin, 2_000_000, 1, Some(&body.0), &cancel, &mut |t| got.push(t)).unwrap();
         assert_eq!(got.len(), 4, "{got:?}");
         assert!(got.iter().all(|t| t.code == 200), "{got:?}");
         assert!(got[0].colo.is_some());
         assert!(got[2].size_down >= 100_000);
         for (i, t) in got.iter().enumerate() {
-            println!("{i}: ping {:.1} ms, server {:?} ms, down {:.1} Mbit/s, up {:.1} Mbit/s", t.ping_ms(), t.server_ms, t.download(100_000).bps / 1e6, t.upload(100_000).bps / 1e6);
+            println!("{i}: ping {:.1} ms, server {:?} ms, down {:.1} Mbit/s, up {:.1} Mbit/s", t.ping_ms(), t.server_ms, t.download(100_000).bps / 1e6, t.upload(2_000_000).bps / 1e6);
         }
     }
 
