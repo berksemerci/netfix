@@ -176,42 +176,20 @@ $ sudo asbrun wifi
 • Switch your router to channel 1 (Light, 3 overlapping network(s)) for a stronger, more stable connection.
 ```
 
-Everything the app does is also a command. Commands that change the hosts file, the firewall or History ask before they do; add `--yes` (`-y`) to skip the question in scripts.
+Everything the app does is also a command:
 
-| Command | Description |
+| | |
 |---|---|
-| `asbrun flush` | Flush the DNS cache |
-| `asbrun renew` | Release and renew the IP address |
-| `asbrun all` | Flush DNS + renew IP |
-| `asbrun dns google` · `asbrun dns cloudflare` · `asbrun dns opendns` | Switch the DNS provider |
-| `asbrun dns-reset` | Set DNS back to automatic (DHCP) |
-| `asbrun proxy-set <host> <port> [--bypass "localhost,127.0.0.1"]` | Set the system proxy |
-| `asbrun proxy-clear` | Remove the system proxy |
-| `asbrun status` | Show the network status |
-| `asbrun check [--fix]` | Smart repair: check the connection step by step and suggest fixes; `--fix` offers to run them |
-| `asbrun wifi` | Scan Wi-Fi and recommend the clearest channel |
-| `asbrun ping <host> [-n 20]` | Ping a host: delay, jitter, lost packets (no admin rights needed) |
-| `asbrun speed [--history]` | Measure download, upload and latency with Cloudflare's speed test; uses about 20 MB to 1.3 GB of data (no admin rights needed). `--history` shows saved tests |
-| `asbrun dns-bench` | Compare your DNS server with Google, Cloudflare and OpenDNS (no admin rights needed) |
-| `asbrun trace <host>` | Show the path (hops) to a host (no admin rights needed) |
-| `asbrun privacy` | Check what your DNS, VPN, proxy and IPv6 settings reveal, on this computer only |
-| `asbrun firewall` | Whether the firewall is on for the network in use, and which incoming connections it allows |
-| `asbrun firewall off <app>` · `asbrun firewall on <app>` | Stop or allow incoming connections to one app (Windows, macOS) |
-| `asbrun connections [--listening]` | Apps with open connections and where they connect, or apps waiting for connections |
-| `asbrun live` | Download and upload speed of the adapter in use, every second (no admin rights needed) |
-| `asbrun ethernet [--watch]` | Check the Ethernet cable: speed, duplex, error counters (no admin rights needed) |
-| `asbrun devices` | List devices your computer has seen on the local network (no scan, no admin rights needed) |
-| `asbrun hosts` | List the hosts file entries |
-| `asbrun hosts add <ip> <name>` · `remove <name>` · `off <name>` · `on <name>` · `restore` | Change the hosts file (an original copy is saved first) |
-| `asbrun history` · `history on` · `history off` · `history clear` | Show saved checks and repairs, or turn saving on or off (no admin rights needed) |
-| `asbrun usage [--days 7]` | Data per day (or per hour with `--days 1`) and per adapter, from saved history |
-| `asbrun adapters [--all]` | List network adapters: addresses, MAC, MTU, gateway, DNS (read-only, no admin rights needed) |
-| `asbrun backup` | Show the saved backup of your original DNS/proxy settings |
-| `asbrun restore` | Restore the DNS/proxy settings you had before Asbrun changed them |
-| `asbrun about` | Version, license and project links (no admin rights needed) |
-| `asbrun licenses` | Asbrun's license and all third-party notices (no admin rights needed) |
+| Repair | `asbrun flush` · `renew` · `all` · `check [--fix]` |
+| DNS and proxy | `asbrun dns cloudflare` · `dns-reset` · `proxy-set <host> <port>` · `proxy-clear` · `restore` |
+| Tests | `asbrun speed` · `ping <host>` · `trace <host>` · `dns-bench` · `privacy` |
+| Monitor | `asbrun live` · `connections` · `usage` · `history` |
+| Networks | `asbrun status` · `wifi` · `adapters` · `ethernet` · `devices` |
+| Configure | `asbrun hosts add <ip> <name>` · `firewall off <app>` |
 
-Add `--lang tr` to any command for Turkish output.
+Most commands that only read work without administrator rights; changing settings needs them (`sudo` on macOS and Linux). Commands that change the hosts file, the firewall or History ask first; `--yes` skips the question in scripts.
+
+📖 **[Command-line guide](docs/CLI.md)**: every command and option, examples, what each one changes and how to undo it, exit codes, scripting and troubleshooting.
 
 ## Privacy & open source
 
