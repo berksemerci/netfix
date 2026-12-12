@@ -67,19 +67,35 @@ manage the system proxy and find the clearest Wi-Fi channel for your router.
 <table>
   <tr>
     <td width="50%"><img src="docs/screenshots/overview.png" alt="Overview page"></td>
-    <td width="50%"><img src="docs/screenshots/wifi.png" alt="Wi-Fi channel advisor"></td>
+    <td width="50%"><img src="docs/screenshots/speed.png" alt="Speed test results"></td>
   </tr>
   <tr>
     <td align="center"><b>Overview</b>: status, smart repair and quick actions</td>
+    <td align="center"><b>Speed test</b>: download, upload, latency and ratings</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/wifi.png" alt="Wi-Fi channel advisor"></td>
+    <td width="50%"><img src="docs/screenshots/ping.png" alt="Ping results"></td>
+  </tr>
+  <tr>
     <td align="center"><b>Wi-Fi</b>: channel scores and recommendation</td>
+    <td align="center"><b>Ping and traceroute</b>: every reply, explained</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/apps.png" alt="Apps and connections"></td>
+    <td width="50%"><img src="docs/screenshots/usage.png" alt="Usage page"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Apps and connections</b>: who connects where</td>
+    <td align="center"><b>Usage</b>: data per day and adapter (opt-in)</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/dns.png" alt="DNS server page"></td>
-    <td width="50%"><img src="docs/screenshots/light.png" alt="Light theme in Turkish"></td>
+    <td width="50%"><img src="docs/screenshots/light.png" alt="Privacy check in the light theme, in Turkish"></td>
   </tr>
   <tr>
     <td align="center"><b>DNS</b>: one-click provider switch</td>
-    <td align="center"><b>Light theme</b>, in Turkish</td>
+    <td align="center"><b>Privacy check</b>, light theme in Turkish</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/settings.png" alt="Settings page"></td>
