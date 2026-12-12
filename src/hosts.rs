@@ -238,6 +238,19 @@ pub fn load(path: &Path) -> Result<(Hosts, String)> {
 /// [`backup_path`] once, writes a temporary file next to it, keeps the
 /// original permissions (Unix) and renames it into place.
 pub fn save(path: &Path, content: &str) -> Result<()> {
+    // `load` decodes lossily; saving would turn non-UTF-8 bytes (e.g. a
+    // legacy code page comment) into U+FFFD, so refuse instead.
+    if let Ok(current) = std::fs::read(path) {
+        if std::str::from_utf8(&current).is_err() {
+            bail!(
+                "{}",
+                crate::ts(
+                    "The hosts file isn't UTF-8 text, so Asbrun won't change it (saving would damage some characters). Convert it to UTF-8 or edit it by hand.",
+                    "Hosts dosyası UTF-8 metin değil, bu yüzden Asbrun onu değiştirmeyecek (kaydetmek bazı karakterleri bozar). Dosyayı UTF-8'e dönüştürün ya da elle düzenleyin."
+                )
+            );
+        }
+    }
     let backup = backup_path(path);
     if !backup.exists() && path.exists() {
         std::fs::copy(path, &backup).with_context(|| t!("Couldn't save a copy of the original hosts file to {}", "Özgün hosts dosyasının kopyası {} konumuna kaydedilemedi", backup.display()))?;

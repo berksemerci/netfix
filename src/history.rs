@@ -177,7 +177,10 @@ pub fn set_enabled(on: bool) {
 
 /// Deletes all saved history.
 pub fn clear() {
-    *lock() = Some(Store::default());
+    // Hold the lock across the removal so a concurrent `change` can't
+    // write the file back in between.
+    let mut g = lock();
+    *g = Some(Store::default());
     if !MEMORY_ONLY.load(Ordering::Relaxed) {
         if let Some(p) = path() {
             let _ = std::fs::remove_file(p);
@@ -195,13 +198,24 @@ pub fn snapshot() -> Store {
 
 fn with<R>(f: impl FnOnce(&mut Store) -> R) -> R {
     let mut g = lock();
-    let s = g.get_or_insert_with(|| {
-        path()
-            .and_then(|p| std::fs::read_to_string(p).ok())
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default()
-    });
+    let s = g.get_or_insert_with(load);
     f(s)
+}
+
+/// Reads the saved file. One that can't be parsed is moved aside to
+/// `history.json.bad` instead of being overwritten by the next save.
+fn load() -> Store {
+    let Some(p) = path() else { return Store::default() };
+    let Ok(bytes) = std::fs::read(&p) else { return Store::default() };
+    match serde_json::from_slice(&bytes) {
+        Ok(s) => s,
+        Err(_) => {
+            if !MEMORY_ONLY.load(Ordering::Relaxed) {
+                let _ = std::fs::rename(&p, p.with_extension("json.bad"));
+            }
+            Store::default()
+        }
+    }
 }
 
 /// Applies `f` and writes the file (atomically), if saving is on.
@@ -211,6 +225,11 @@ fn change(f: impl FnOnce(&mut Store)) {
     }
     let memory = MEMORY_ONLY.load(Ordering::Relaxed);
     with(|s| {
+        // Checked again under the lock: saving may have been turned off
+        // (and the file deleted) while this call waited for it.
+        if !enabled() {
+            return;
+        }
         f(s);
         s.prune(&day(KEEP_DAYS));
         if memory {
@@ -258,6 +277,8 @@ pub fn start_recording() {
         let mut last: BTreeMap<String, (u64, u64)> = BTreeMap::new();
         let mut names: BTreeMap<String, String> = BTreeMap::new();
         let mut tick = 0u32;
+        // Wall-clock time: monotonic clocks stop during sleep on Linux/macOS.
+        let mut last_read: Option<std::time::SystemTime> = None;
         while enabled() {
             // Which counters belong to real adapters, and their display names.
             if tick.is_multiple_of(10) {
@@ -266,6 +287,13 @@ pub fn start_recording() {
                 }
             }
             tick = tick.wrapping_add(1);
+            // After a long gap (sleep, hibernate) the counter delta can't be
+            // placed in the right hours: start counting afresh instead.
+            let now = std::time::SystemTime::now();
+            if last_read.is_some_and(|t| now.duration_since(t).map_or(true, |d| d > std::time::Duration::from_secs(180))) {
+                last.clear();
+            }
+            last_read = Some(now);
             if let Ok(counters) = crate::live::read_once() {
                 for c in counters {
                     let Some(name) = names.get(&c.name) else { continue };
@@ -282,6 +310,10 @@ pub fn start_recording() {
             }
         }
         RECORDING.store(false, Ordering::SeqCst);
+        // Turned back on while this thread was stopping: start again.
+        if enabled() {
+            start_recording();
+        }
     });
 }
 
