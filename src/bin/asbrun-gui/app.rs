@@ -188,7 +188,7 @@ pub enum ProbeKind {
 #[derive(Clone, PartialEq, Default)]
 pub struct ProbeRun {
     pub target: String,
-    pub ip: Option<std::net::Ipv4Addr>,
+    pub ip: Option<std::net::IpAddr>,
     /// Ping: planned count; `replies` fills up as answers arrive.
     pub count: usize,
     pub replies: Vec<Option<f64>>,
@@ -539,7 +539,7 @@ impl Ui {
             let set = |f: &mut dyn FnMut(&mut ProbeRun)| f(&mut theirs.lock().unwrap_or_else(|e| e.into_inner()));
             let target = theirs.lock().unwrap_or_else(|e| e.into_inner()).target.clone();
             let res = (|| -> Result<(), String> {
-                let ip = if demo { std::net::Ipv4Addr::new(1, 1, 1, 1) } else { asbrun::probe::resolve(&target).map_err(|e| format!("{e:#}"))? };
+                let ip = if demo { std::net::IpAddr::from([1, 1, 1, 1]) } else { asbrun::probe::resolve(&target).map_err(|e| format!("{e:#}"))? };
                 set(&mut |r| r.ip = Some(ip));
                 if demo {
                     demo_probe(kind, count, &cancel, &mut |r| set(&mut |run| *run = ProbeRun { target: run.target.clone(), ip: run.ip, count: run.count, at: run.at.clone(), ..r.clone() }));
@@ -975,7 +975,7 @@ fn demo_speed(cancel: &std::sync::atomic::AtomicBool, emit: &mut dyn FnMut(&asbr
 
 fn demo_probe(kind: ProbeKind, count: usize, cancel: &std::sync::atomic::AtomicBool, emit: &mut dyn FnMut(&ProbeRun)) {
     use asbrun::probe::Hop;
-    use std::net::Ipv4Addr;
+    use std::net::IpAddr;
     let mut r = ProbeRun::default();
     match kind {
         ProbeKind::Ping => {
@@ -1003,7 +1003,7 @@ fn demo_probe(kind: ProbeKind, count: usize, cancel: &std::sync::atomic::AtomicB
                 (Some([1, 1, 1, 1]), 14.9),
             ];
             for (i, (a, ms)) in hops.iter().enumerate() {
-                let addr = a.map(Ipv4Addr::from);
+                let addr = a.map(IpAddr::from);
                 r.hops.push(Hop { ttl: i as u8 + 1, addr, ms: addr.map(|_| *ms), reached: i + 1 == hops.len() });
                 emit(&r);
                 std::thread::sleep(Duration::from_millis(30));

@@ -44,7 +44,7 @@ manage the system proxy and find the clearest Wi-Fi channel for your router.
 | 📶 **Wi-Fi channel advisor** | Scans nearby networks, scores every channel by interference and tells you which channel to set on your router. |
 | 🏁 **DNS benchmark** | Times your current DNS server against Google, Cloudflare and OpenDNS from where you are, and offers to switch only when the gain is clear. |
 | 🚀 **Speed test** | Download, upload, latency, jitter and latency under load, measured on Cloudflare's network with the method of Cloudflare's open-source speed test, plus ratings for video streaming, online gaming and video calls. With saved history on, a History tab compares Ethernet and Wi-Fi over 30 days and finds the slowest time of day. Runs only when you start it; the results aren't sent anywhere. |
-| 🏓 **Ping & traceroute** | Delay, jitter and lost packets to any host, and every router on the way there, explained in plain words. |
+| 🏓 **Ping & traceroute** | Delay, jitter and lost packets to any host (IPv4 or IPv6), and every router on the way there, explained in plain words. |
 | 🕵️ **Privacy check** | Spots DNS or IPv6 going around your VPN, and shows who can see your lookups, encrypted DNS and proxy. Checked on this computer; nothing is sent. |
 | 🧱 **Firewall** | Whether the firewall is on for the network in use, per profile, and which apps it lets in, merged per app. Read-only. |
 | 🧭 **Apps & connections** | Which apps have connections open, to which address and port (internet or local network), and which apps wait for connections. Read-only, no lookups. |

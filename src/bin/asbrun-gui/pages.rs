@@ -578,7 +578,7 @@ fn PingPage() -> Element {
     let start = move |_| {
         let t = target.peek().trim().to_string();
         if !asbrun::probe::valid_target(&t) {
-            err.set(Some(ts("Enter a host name or IPv4 address, e.g. 1.1.1.1 or example.com.", "Bir ad veya IPv4 adresi girin, örn. 1.1.1.1 ya da example.com.").into()));
+            err.set(Some(ts("Enter a host name or IP address, e.g. 1.1.1.1, 2606:4700:4700::1111 or example.com.", "Bir ad veya IP adresi girin, örn. 1.1.1.1, 2606:4700:4700::1111 ya da example.com.").into()));
             return;
         }
         err.set(None);

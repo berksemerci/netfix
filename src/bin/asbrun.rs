@@ -58,7 +58,7 @@ enum Cmd {
     Wifi,
     /// Ping a host: delay, jitter and lost packets
     Ping {
-        /// Host name or IPv4 address
+        /// Host name, IPv4 or IPv6 address
         target: String,
         /// Number of pings
         #[arg(short = 'n', long, default_value_t = 10, value_parser = clap::value_parser!(u16).range(1..=500))]
@@ -70,7 +70,7 @@ enum Cmd {
     Speed,
     /// Show the path (hops) traffic takes to a host
     Trace {
-        /// Host name or IPv4 address
+        /// Host name, IPv4 or IPv6 address
         target: String,
     },
     /// Check what your DNS, VPN, proxy and IPv6 settings reveal (on this computer only)

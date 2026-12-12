@@ -4,10 +4,11 @@
 //! test. Windows uses the system ICMP API (iphlpapi.dll), so no localized
 //! command output has to be parsed; macOS and Linux run the system `ping`
 //! and `traceroute` (or `tracepath`) with `LC_ALL=C` and parse their output.
-//! IPv4 only for now.
+//! IPv4 and IPv6 (macOS uses `ping6` / `traceroute6`); a name is tried as
+//! IPv4 first.
 
 use anyhow::{bail, Result};
-use std::net::{IpAddr, Ipv4Addr, ToSocketAddrs};
+use std::net::{IpAddr, ToSocketAddrs};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// How long to wait for each reply, in milliseconds.
@@ -19,7 +20,7 @@ pub const MAX_HOPS: u8 = 30;
 pub struct Hop {
     pub ttl: u8,
     /// `None` = no reply ("*").
-    pub addr: Option<Ipv4Addr>,
+    pub addr: Option<IpAddr>,
     pub ms: Option<f64>,
     /// This hop is the target.
     pub reached: bool,
@@ -36,28 +37,29 @@ pub fn valid_target(host: &str) -> bool {
         && h.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-' || b == b':')
 }
 
-/// Resolves a target to an IPv4 address.
-pub fn resolve(host: &str) -> Result<Ipv4Addr> {
-    let h = host.trim();
+/// Resolves a target to an IP address; for a name, IPv4 is preferred.
+pub fn resolve(host: &str) -> Result<IpAddr> {
+    let h = host.trim().trim_start_matches('[').trim_end_matches(']');
     if !valid_target(h) {
         bail!("{}", t!("'{h}' is not a valid host name or address.", "'{h}' geçerli bir ana bilgisayar adı veya adres değil."));
     }
     if let Ok(ip) = h.parse::<IpAddr>() {
-        return match ip {
-            IpAddr::V4(v4) => Ok(v4),
-            IpAddr::V6(_) => bail!("{}", crate::ts("IPv6 addresses aren't supported yet; use an IPv4 address or a name.", "IPv6 adresleri henüz desteklenmiyor; IPv4 adresi veya ad kullanın.")),
-        };
+        if ip.is_unspecified() || ip.is_multicast() {
+            bail!("{}", t!("'{h}' is not a host address.", "'{h}' bir ana bilgisayar adresi değil."));
+        }
+        return Ok(ip);
     }
-    let addrs = (h, 0)
+    let addrs: Vec<IpAddr> = (h, 0)
         .to_socket_addrs()
-        .map_err(|_| anyhow::anyhow!(t!("Couldn't find '{h}' (name lookup failed).", "'{h}' bulunamadı (ad çözümlenemedi).")))?;
+        .map_err(|_| anyhow::anyhow!(t!("Couldn't find '{h}' (name lookup failed).", "'{h}' bulunamadı (ad çözümlenemedi).")))?
+        .map(|a| a.ip())
+        .collect();
     addrs
-        .filter_map(|a| match a.ip() {
-            IpAddr::V4(v4) => Some(v4),
-            IpAddr::V6(_) => None,
-        })
-        .next()
-        .ok_or_else(|| anyhow::anyhow!(t!("'{h}' has no IPv4 address.", "'{h}' için IPv4 adresi yok.")))
+        .iter()
+        .find(|a| a.is_ipv4())
+        .or_else(|| addrs.first())
+        .copied()
+        .ok_or_else(|| anyhow::anyhow!(t!("'{h}' has no address.", "'{h}' için adres yok.")))
 }
 
 // ------------------------------------------------------------------ statistics
@@ -156,7 +158,7 @@ pub fn fmt_ms(ms: f64) -> String {
 }
 
 /// Plain-text ping report (CLI, copy button).
-pub fn ping_report(target: &str, ip: Ipv4Addr, replies: &[Option<f64>]) -> String {
+pub fn ping_report(target: &str, ip: IpAddr, replies: &[Option<f64>]) -> String {
     let mut out = t!("Ping {target} ({ip})\n", "Ping {target} ({ip})\n");
     for (i, r) in replies.iter().enumerate() {
         match r {
@@ -194,25 +196,36 @@ pub fn hop_note(h: &Hop) -> &'static str {
     }
     match h.addr {
         None => crate::ts("No reply (often normal)", "Yanıt yok (çoğu zaman normal)"),
-        Some(a) if h.ttl == 1 && a.is_private() => crate::ts("Your router", "Modeminiz"),
-        Some(a) if a.is_private() || is_shared(a) => crate::ts("Provider network", "Servis sağlayıcı ağı"),
+        Some(a) if h.ttl == 1 && is_local(a) => crate::ts("Your router", "Modeminiz"),
+        Some(a) if is_local(a) || is_shared(a) => crate::ts("Provider network", "Servis sağlayıcı ağı"),
         _ => "",
     }
 }
 
 /// 100.64.0.0/10 (carrier-grade NAT).
-fn is_shared(a: Ipv4Addr) -> bool {
-    let o = a.octets();
-    o[0] == 100 && (64..128).contains(&o[1])
+fn is_shared(a: IpAddr) -> bool {
+    matches!(a, IpAddr::V4(v4) if v4.octets()[0] == 100 && (64..128).contains(&v4.octets()[1]))
+}
+
+/// Private IPv4, or IPv6 unique-local (fc00::/7) or link-local (fe80::/10).
+fn is_local(a: IpAddr) -> bool {
+    match a {
+        IpAddr::V4(v4) => v4.is_private(),
+        IpAddr::V6(v6) => {
+            let s = v6.segments()[0];
+            (s & 0xfe00) == 0xfc00 || (s & 0xffc0) == 0xfe80
+        }
+    }
 }
 
 /// Plain-text traceroute report (CLI, copy button).
-pub fn trace_report(target: &str, ip: Ipv4Addr, hops: &[Hop]) -> String {
+pub fn trace_report(target: &str, ip: IpAddr, hops: &[Hop]) -> String {
     let mut out = t!("Traceroute {target} ({ip})\n", "Traceroute {target} ({ip})\n");
+    let w = hops.iter().filter_map(|h| h.addr).map(|a| a.to_string().len()).max().unwrap_or(0).max(16);
     for h in hops {
         let addr = h.addr.map(|a| a.to_string()).unwrap_or_else(|| "*".into());
         let ms = h.ms.map(fmt_ms).unwrap_or_else(|| "—".into());
-        out.push_str(format!("  {:>2}  {addr:<16} {ms:>8}  {}", h.ttl, hop_note(h)).trim_end());
+        out.push_str(format!("  {:>2}  {addr:<w$} {ms:>8}  {}", h.ttl, hop_note(h)).trim_end());
         out.push('\n');
     }
     if !hops.iter().any(|h| h.reached) && !hops.is_empty() {
@@ -226,12 +239,12 @@ pub fn trace_report(target: &str, ip: Ipv4Addr, hops: &[Hop]) -> String {
 
 /// Sends `count` pings, about one per second; `on(index, reply)` is called
 /// for each one in order. Stops early when `cancel` is set.
-pub fn ping(ip: Ipv4Addr, count: usize, cancel: &AtomicBool, on: &mut dyn FnMut(usize, Option<f64>)) -> Result<()> {
+pub fn ping(ip: IpAddr, count: usize, cancel: &AtomicBool, on: &mut dyn FnMut(usize, Option<f64>)) -> Result<()> {
     sys::ping(ip, count, cancel, on)
 }
 
 /// Traces the route to `ip`; `on` is called for each hop as it answers.
-pub fn trace(ip: Ipv4Addr, cancel: &AtomicBool, on: &mut dyn FnMut(Hop)) -> Result<()> {
+pub fn trace(ip: IpAddr, cancel: &AtomicBool, on: &mut dyn FnMut(Hop)) -> Result<()> {
     sys::trace(ip, cancel, on)
 }
 
@@ -243,6 +256,7 @@ fn cancelled(c: &AtomicBool) -> bool {
 mod sys {
     use super::*;
     use std::ffi::c_void;
+    use std::net::{Ipv4Addr, Ipv6Addr};
     use std::time::{Duration, Instant};
 
     #[repr(C)]
@@ -265,8 +279,67 @@ mod sys {
         options: IpOptionInformation,
     }
 
+    /// sockaddr_in6
+    #[repr(C)]
+    struct SockaddrIn6 {
+        family: u16,
+        port: u16,
+        flowinfo: u32,
+        addr: [u8; 16],
+        scope_id: u32,
+    }
+
+    const AF_INET6: u16 = 23;
+    // ICMPV6_ECHO_REPLY: a packed IPV6_ADDRESS_EX (port, flowinfo, the
+    // address at bytes 6..22, scope id), then Status at 28 and the round-trip
+    // time at 32; 36 bytes in all.
+    const V6_ADDR: usize = 6;
+    const V6_STATUS: usize = 28;
+    const V6_REPLY_LEN: usize = 36;
+    const ERROR_NETWORK_UNREACHABLE: i32 = 1231;
+
+    thread_local! {
+        /// Set when Windows has no route for an IPv6 echo.
+        static NO_ROUTE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+
+    /// Fails with a plain message when the computer has no IPv6 route to `ip`.
+    fn check_route(h: &Handle, ip: IpAddr) -> Result<()> {
+        if !ip.is_ipv6() {
+            return Ok(());
+        }
+        NO_ROUTE.set(false);
+        echo(h, ip, 128);
+        if NO_ROUTE.get() {
+            bail!(
+                "{}",
+                crate::ts(
+                    "This computer has no IPv6 connection to that address. Try an IPv4 address or a name instead.",
+                    "Bu bilgisayarın o adrese IPv6 bağlantısı yok. Bunun yerine bir IPv4 adresi ya da ad deneyin.",
+                )
+            );
+        }
+        Ok(())
+    }
+
     #[link(name = "iphlpapi")]
     extern "system" {
+        fn Icmp6CreateFile() -> isize;
+        #[allow(clippy::too_many_arguments)]
+        fn Icmp6SendEcho2(
+            h: isize,
+            event: isize,
+            apc: *const c_void,
+            context: *const c_void,
+            source: *const SockaddrIn6,
+            dest: *const SockaddrIn6,
+            data: *const c_void,
+            size: u16,
+            options: *const IpOptionInformation,
+            reply: *mut c_void,
+            reply_size: u32,
+            timeout: u32,
+        ) -> u32;
         fn IcmpCreateFile() -> isize;
         fn IcmpCloseHandle(h: isize) -> i32;
         fn IcmpSendEcho(
@@ -291,8 +364,8 @@ mod sys {
         }
     }
 
-    fn open() -> Result<Handle> {
-        let h = unsafe { IcmpCreateFile() };
+    fn open(v6: bool) -> Result<Handle> {
+        let h = unsafe { if v6 { Icmp6CreateFile() } else { IcmpCreateFile() } };
         if h == -1 || h == 0 {
             bail!("{}", crate::ts("Couldn't open the Windows ICMP service.", "Windows ICMP hizmeti açılamadı."));
         }
@@ -300,7 +373,51 @@ mod sys {
     }
 
     /// One echo; returns (responder, status, elapsed ms) or None on timeout/error.
-    fn echo(h: &Handle, ip: Ipv4Addr, ttl: u8) -> Option<(Ipv4Addr, u32, f64)> {
+    fn echo(h: &Handle, ip: IpAddr, ttl: u8) -> Option<(IpAddr, u32, f64)> {
+        match ip {
+            IpAddr::V4(v4) => echo4(h, v4, ttl).map(|(a, st, ms)| (IpAddr::V4(a), st, ms)),
+            IpAddr::V6(v6) => echo6(h, v6, ttl).map(|(a, st, ms)| (IpAddr::V6(a), st, ms)),
+        }
+    }
+
+    fn echo6(h: &Handle, ip: Ipv6Addr, ttl: u8) -> Option<(Ipv6Addr, u32, f64)> {
+        let data = *b"asbrun-probe-asbrun-probe-asbrun";
+        let opts = IpOptionInformation { ttl, tos: 0, flags: 0, options_size: 0, options_data: std::ptr::null_mut() };
+        let src = SockaddrIn6 { family: AF_INET6, port: 0, flowinfo: 0, addr: [0; 16], scope_id: 0 };
+        let dst = SockaddrIn6 { family: AF_INET6, port: 0, flowinfo: 0, addr: ip.octets(), scope_id: 0 };
+        // Reply, echoed data, room for an ICMP error and an IO_STATUS_BLOCK.
+        let mut buf = vec![0u8; V6_REPLY_LEN + data.len() + 8 + 16 + 64];
+        let start = Instant::now();
+        let n = unsafe {
+            Icmp6SendEcho2(
+                h.0,
+                0,
+                std::ptr::null(),
+                std::ptr::null(),
+                &src,
+                &dst,
+                data.as_ptr().cast(),
+                data.len() as u16,
+                &opts,
+                buf.as_mut_ptr().cast(),
+                buf.len() as u32,
+                TIMEOUT_MS,
+            )
+        };
+        if n == 0 && std::io::Error::last_os_error().raw_os_error() == Some(ERROR_NETWORK_UNREACHABLE) {
+            NO_ROUTE.set(true);
+        }
+        let ms = start.elapsed().as_secs_f64() * 1000.0;
+        let addr: [u8; 16] = buf[V6_ADDR..V6_ADDR + 16].try_into().ok()?;
+        let status = u32::from_ne_bytes(buf[V6_STATUS..V6_STATUS + 4].try_into().ok()?);
+        let from = Ipv6Addr::from(addr);
+        if from.is_unspecified() || (n == 0 && status != IP_TTL_EXPIRED_TRANSIT) {
+            return None;
+        }
+        Some((from, status, ms))
+    }
+
+    fn echo4(h: &Handle, ip: Ipv4Addr, ttl: u8) -> Option<(Ipv4Addr, u32, f64)> {
         let data = *b"asbrun-probe-asbrun-probe-asbrun";
         let opts = IpOptionInformation { ttl, tos: 0, flags: 0, options_size: 0, options_data: std::ptr::null_mut() };
         let mut buf = vec![0u8; std::mem::size_of::<IcmpEchoReply>() + data.len() + 64];
@@ -326,8 +443,9 @@ mod sys {
         Some((Ipv4Addr::from(r.address.to_ne_bytes()), r.status, ms))
     }
 
-    pub fn ping(ip: Ipv4Addr, count: usize, cancel: &AtomicBool, on: &mut dyn FnMut(usize, Option<f64>)) -> Result<()> {
-        let h = open()?;
+    pub fn ping(ip: IpAddr, count: usize, cancel: &AtomicBool, on: &mut dyn FnMut(usize, Option<f64>)) -> Result<()> {
+        let h = open(ip.is_ipv6())?;
+        check_route(&h, ip)?;
         for i in 0..count {
             if cancelled(cancel) {
                 break;
@@ -343,8 +461,9 @@ mod sys {
         Ok(())
     }
 
-    pub fn trace(ip: Ipv4Addr, cancel: &AtomicBool, on: &mut dyn FnMut(Hop)) -> Result<()> {
-        let h = open()?;
+    pub fn trace(ip: IpAddr, cancel: &AtomicBool, on: &mut dyn FnMut(Hop)) -> Result<()> {
+        let h = open(ip.is_ipv6())?;
+        check_route(&h, ip)?;
         for ttl in 1..=MAX_HOPS {
             if cancelled(cancel) {
                 break;
@@ -400,8 +519,18 @@ mod sys {
         let _ = child.wait();
     }
 
-    pub fn ping(ip: Ipv4Addr, count: usize, cancel: &AtomicBool, on: &mut dyn FnMut(usize, Option<f64>)) -> Result<()> {
-        let child = spawn("ping", &["-n".into(), "-c".into(), count.to_string(), ip.to_string()])?;
+    /// Adds `-6` for an IPv6 target (Linux iputils / BusyBox).
+    fn family(ip: IpAddr, mut args: Vec<String>) -> Vec<String> {
+        if ip.is_ipv6() {
+            args.insert(0, "-6".into());
+        }
+        args
+    }
+
+    pub fn ping(ip: IpAddr, count: usize, cancel: &AtomicBool, on: &mut dyn FnMut(usize, Option<f64>)) -> Result<()> {
+        let args = vec!["-n".into(), "-c".into(), count.to_string(), ip.to_string()];
+        // macOS ping is IPv4 only; ping6 does IPv6.
+        let child = if ip.is_ipv6() && cfg!(target_os = "macos") { spawn("ping6", &args)? } else { spawn("ping", &family(ip, args))? };
         let mut next = 0usize;
         lines(child, cancel, &mut |line| {
             if let Some(ev) = parse_ping_line(line) {
@@ -428,12 +557,15 @@ mod sys {
         Ok(())
     }
 
-    pub fn trace(ip: Ipv4Addr, cancel: &AtomicBool, on: &mut dyn FnMut(Hop)) -> Result<()> {
+    pub fn trace(ip: IpAddr, cancel: &AtomicBool, on: &mut dyn FnMut(Hop)) -> Result<()> {
         let max = MAX_HOPS.to_string();
-        let child = if exists("traceroute") {
-            spawn("traceroute", &["-n".into(), "-q".into(), "1".into(), "-w".into(), "2".into(), "-m".into(), max, ip.to_string()])?
+        let args: Vec<String> = vec!["-n".into(), "-q".into(), "1".into(), "-w".into(), "2".into(), "-m".into(), max.clone(), ip.to_string()];
+        let child = if ip.is_ipv6() && cfg!(target_os = "macos") {
+            spawn("traceroute6", &args)?
+        } else if exists("traceroute") {
+            spawn("traceroute", &family(ip, args))?
         } else if exists("tracepath") {
-            spawn("tracepath", &["-n".into(), "-m".into(), max, ip.to_string()])?
+            spawn("tracepath", &family(ip, vec!["-n".into(), "-m".into(), max, ip.to_string()]))?
         } else {
             bail!("{}", crate::ts("Neither traceroute nor tracepath is installed.", "traceroute veya tracepath kurulu değil."));
         };
@@ -496,7 +628,7 @@ pub fn parse_trace_line(line: &str) -> Option<Hop> {
         return Some(Hop { ttl, addr: None, ms: None, reached: false });
     }
     let mut words = rest.split_whitespace();
-    let addr: Ipv4Addr = words.next()?.parse().ok()?;
+    let addr: IpAddr = words.next()?.parse().ok()?;
     let ms = words.find_map(|w| w.trim_end_matches("ms").parse::<f64>().ok());
     Some(Hop { ttl, addr: Some(addr), ms, reached: false })
 }
@@ -513,8 +645,12 @@ mod tests {
         assert!(!valid_target("a b"));
         assert!(!valid_target("x;rm"));
         assert!(!valid_target(""));
-        assert_eq!(resolve("192.168.1.1").unwrap(), Ipv4Addr::new(192, 168, 1, 1));
-        assert!(resolve("::1").is_err());
+        assert_eq!(resolve("192.168.1.1").unwrap(), IpAddr::from([192, 168, 1, 1]));
+        assert_eq!(resolve("::1").unwrap(), "::1".parse::<IpAddr>().unwrap());
+        assert_eq!(resolve(" [2606:4700:4700::1111] ").unwrap(), "2606:4700:4700::1111".parse::<IpAddr>().unwrap());
+        assert!(resolve("::").is_err());
+        assert!(resolve("ff02::1").is_err());
+        assert!(resolve("0.0.0.0").is_err());
         assert!(resolve("--help").is_err());
     }
 
@@ -543,6 +679,8 @@ mod tests {
             parse_ping_line("64 bytes from 1.1.1.1: seq=0 ttl=57 time=9.875 ms"),
             Some(PingLine::Reply { seq: 0, ms: 9.875 })
         );
+        // macOS ping6
+        assert_eq!(parse_ping_line("16 bytes from 2606:4700:4700::1111, icmp_seq=0 hlim=57 time=14.913 ms"), Some(PingLine::Reply { seq: 0, ms: 14.913 }));
         assert_eq!(parse_ping_line("Request timeout for icmp_seq 4"), Some(PingLine::Lost { seq: 4 }));
         assert_eq!(parse_ping_line("no answer yet for icmp_seq=2"), Some(PingLine::Lost { seq: 2 }));
         assert_eq!(parse_ping_line("PING 1.1.1.1 (1.1.1.1) 56(84) bytes of data."), None);
@@ -552,8 +690,10 @@ mod tests {
     #[test]
     fn trace_lines() {
         let h = parse_trace_line(" 1  192.168.1.1  2.123 ms").unwrap();
-        assert_eq!((h.ttl, h.addr, h.ms), (1, Some(Ipv4Addr::new(192, 168, 1, 1)), Some(2.123)));
+        assert_eq!((h.ttl, h.addr, h.ms), (1, Some(IpAddr::from([192, 168, 1, 1])), Some(2.123)));
         assert_eq!(parse_trace_line(" 3  *").unwrap().addr, None);
+        let v6 = parse_trace_line(" 2  2a02:ff0:2fc::1  9.871 ms").unwrap();
+        assert_eq!((v6.ttl, v6.addr, v6.ms), (2, Some("2a02:ff0:2fc::1".parse().unwrap()), Some(9.871)));
         let t = parse_trace_line(" 2:  10.34.0.1                                             9.512ms ").unwrap();
         assert_eq!((t.ttl, t.ms), (2, Some(9.512)));
         assert_eq!(parse_trace_line(" 4:  no reply").unwrap().addr, None);
@@ -565,13 +705,23 @@ mod tests {
     #[test]
     fn notes_and_reports() {
         crate::i18n::set_lang(crate::Lang::En);
-        let router = Hop { ttl: 1, addr: Some(Ipv4Addr::new(192, 168, 1, 1)), ms: Some(2.0), reached: false };
+        let router = Hop { ttl: 1, addr: Some(IpAddr::from([192, 168, 1, 1])), ms: Some(2.0), reached: false };
         assert_eq!(hop_note(&router), "Your router");
-        let cgn = Hop { ttl: 2, addr: Some(Ipv4Addr::new(100, 70, 0, 1)), ms: Some(9.0), reached: false };
+        let cgn = Hop { ttl: 2, addr: Some(IpAddr::from([100, 70, 0, 1])), ms: Some(9.0), reached: false };
         assert_eq!(hop_note(&cgn), "Provider network");
-        let r = trace_report("x", Ipv4Addr::new(1, 1, 1, 1), &[router]);
+        let r = trace_report("x", IpAddr::from([1, 1, 1, 1]), &[router]);
         assert!(r.contains("Your router") && r.contains("wasn't reached"));
-        let p = ping_report("x", Ipv4Addr::new(1, 1, 1, 1), &[Some(10.0), None]);
+        let v6router = Hop { ttl: 1, addr: Some("fe80::1".parse().unwrap()), ms: Some(1.0), reached: false };
+        assert_eq!(hop_note(&v6router), "Your router");
+        let ula = Hop { ttl: 2, addr: Some("fd00::1".parse().unwrap()), ms: Some(3.0), reached: false };
+        assert_eq!(hop_note(&ula), "Provider network");
+        let public = Hop { ttl: 3, addr: Some("2001:db8:1234:5678:9abc:def0:1234:5678".parse().unwrap()), ms: Some(9.0), reached: false };
+        assert_eq!(hop_note(&public), "");
+        // Long IPv6 hops keep the columns lined up.
+        let r6 = trace_report("x", "2606:4700:4700::1111".parse().unwrap(), &[v6router, public]);
+        let cols: Vec<usize> = r6.lines().skip(1).take(2).map(|l| l.find(" ms").unwrap()).collect();
+        assert_eq!(cols[0], cols[1], "{r6}");
+        let p = ping_report("x", IpAddr::from([1, 1, 1, 1]), &[Some(10.0), None]);
         assert!(p.contains("2 sent, 1 received, 1 lost"));
     }
 }
