@@ -23,6 +23,7 @@ pub fn page(p: Page) -> Element {
         Page::Report => rsx! { Report {} },
         Page::Wifi => rsx! { Wifi {} },
         Page::Adapters => rsx! { Adapters {} },
+        Page::Speed => rsx! { SpeedPage {} },
         Page::Ping => rsx! { PingPage {} },
         Page::Bench => rsx! { Bench {} },
         Page::Hosts => rsx! { HostsPage {} },
@@ -40,7 +41,6 @@ pub fn page(p: Page) -> Element {
         Page::Activity => rsx! { Activity {} },
         Page::Settings => rsx! { Settings {} },
         Page::About => rsx! { About {} },
-        other => rsx! { Soon { page: other } },
     }
 }
 
@@ -95,47 +95,6 @@ fn btn(base: &str, off: bool) -> String {
         base.to_string()
     }
 }
-
-/// What a page that isn't built yet will contain.
-fn planned(p: Page) -> (&'static str, Vec<(&'static str, &'static str)>) {
-    let f = |en: &'static str, tr: &'static str, den: &'static str, dtr: &'static str| (ts(en, tr), ts(den, dtr));
-    match p {
-        Page::Speed => (
-            ts("Measure your connection and track your provider over time.", "Bağlantınızı ölçün, sağlayıcınızı zaman içinde izleyin."),
-            vec![
-                f("Internet speed test", "İnternet hız testi", "Download, upload, latency and jitter.", "İndirme, yükleme, gecikme ve dalgalanma."),
-                f("ISP performance tracking", "Sağlayıcı performans takibi", "Results over days and weeks.", "Günler ve haftalar boyunca sonuçlar."),
-                f("Network comparison", "Ağ karşılaştırma", "Compare Wi-Fi, Ethernet and networks you used.", "Wi-Fi, Ethernet ve kullandığınız ağları karşılaştırın."),
-            ],
-        ),
-        _ => ("", Vec::new()),
-    }
-}
-
-#[component]
-fn Soon(page: Page) -> Element {
-    let _ui = use_ui();
-    let (sub, items) = planned(page);
-    rsx! {
-        Head { title: page.title().to_string(), sub: sub.to_string() }
-        div { class: "content",
-            div { class: "group",
-                for (i, (name, desc)) in items.iter().enumerate() {
-                    div { key: "{i}", class: "row",
-                        div { class: "grow",
-                            div { class: "lbl", "{name}" }
-                            div { class: "sub", "{desc}" }
-                        }
-                        span { class: "tag", {ts("Planned", "Planlandı")} }
-                    }
-                }
-            }
-            p { class: "note", {ts("Coming in a later version of Asbrun.", "Asbrun'un sonraki bir sürümünde gelecek.")} }
-        }
-    }
-}
-
-// ------------------------------------------------------------------ Overview
 
 #[component]
 fn Overview() -> Element {
@@ -805,6 +764,130 @@ fn TraceResult(r: ProbeRun, running: bool) -> Element {
 }
 
 // ------------------------------------------------------------------ DNS benchmark
+
+#[component]
+fn SpeedPage() -> Element {
+    use asbrun::speedtest::{fmt_bytes, fmt_mbps, fmt_ms, ratings, Phase};
+    let ui = use_ui();
+    let p = ui.pal();
+    use_hook(move || {
+        if crate::app::screenshot_mode() && ui.speed.peek().results.is_none() {
+            ui.start_speed();
+        }
+    });
+    let s = ui.speed.read().clone();
+    let shown = if s.running { s.live.clone() } else { s.results.clone() };
+    let phase = shown.as_ref().and_then(|r| r.phase);
+    let dash = || "—".to_string();
+    let sub = |measuring: bool, unit: &'static str| if measuring { ts("measuring", "ölçülüyor") } else { unit };
+    let privacy = ts(
+        "Results stay on this computer; nothing but the test traffic goes to Cloudflare. Depending on your speed the test uses about 20 MB to 1.3 GB of data.",
+        "Sonuçlar yalnızca bu bilgisayarda kalır; Cloudflare'a test trafiği dışında bir şey gönderilmez. Test, hızınıza göre yaklaşık 20 MB ile 1,3 GB arası veri kullanır.",
+    );
+    rsx! {
+        Head {
+            title: ts("Internet speed test", "İnternet hız testi").to_string(),
+            sub: ts("Measured on Cloudflare's network. Runs only when you press Start.", "Cloudflare'ın ağı üzerinden ölçülür. Yalnızca Başlat'a bastığınızda çalışır.").to_string(),
+            if s.running {
+                button { class: "btn", onclick: move |_| ui.stop_speed(), {ts("Stop", "Durdur")} }
+            } else if s.results.is_some() {
+                button { class: "btn", onclick: move |_| ui.start_speed(),
+                    Icon { name: "refresh", color: p.text.to_string(), size: 15, weight: 2.0 }
+                    {ts("Test again", "Yeniden test et")}
+                }
+            }
+        }
+        div { class: "content",
+            if let Some(e) = s.error.clone() {
+                div { class: "band soft", div { class: "grow", div { class: "t", {ts("The speed test couldn't finish", "Hız testi tamamlanamadı")} } div { class: "d", "{e}" } } }
+            }
+            match shown {
+                None => rsx! {
+                    div { class: "empty",
+                        Icon { name: "gauge", color: p.faint.to_string(), size: 30 }
+                        div { class: "t", {ts("How fast is your connection?", "Bağlantınız ne kadar hızlı?")} }
+                        div { style: "max-width:540px", "{privacy}" }
+                        button { class: "btn pri lg", style: "margin-top:8px", onclick: move |_| ui.start_speed(), {ts("Start", "Başlat")} }
+                    }
+                },
+                Some(r) => {
+                    let down = r.download_bps();
+                    let up = r.upload_bps();
+                    let meta = {
+                        let mut parts = Vec::new();
+                        if let Some(at) = s.at.clone().filter(|_| !s.running) {
+                            parts.push(t!("Tested {at}", "Test edildi {at}"));
+                        }
+                        parts.push(r.colo.as_deref().map(|c| format!("Cloudflare {c}")).unwrap_or_else(|| "Cloudflare".into()));
+                        if !s.running {
+                            parts.push(t!("{} of data used", "{} veri kullanıldı", fmt_bytes(r.bytes_used)));
+                        }
+                        parts.join(" · ")
+                    };
+                    let steps = [(Phase::Latency, ts("Latency", "Gecikme")), (Phase::Download, ts("Download", "İndirme")), (Phase::Upload, ts("Upload", "Yükleme"))];
+                    rsx! {
+                        if s.running {
+                            div { class: "group", style: "padding:14px 16px",
+                                div { class: "chips",
+                                    for (ph, label) in steps {
+                                        span { key: "{label}", class: if phase == Some(ph) { "chip you" } else { "chip" }, "{label}" }
+                                    }
+                                }
+                                div { class: "meter", style: "margin-top:12px",
+                                    div { style: {format!("width:{:.0}%", r.progress * 100.0)} }
+                                }
+                            }
+                        }
+                        div { class: "stats",
+                            div { class: "stat", div { class: "k", {ts("Download", "İndirme")} }
+                                div { class: "v big", {down.map(fmt_mbps).unwrap_or_else(dash)} }
+                                div { class: "s", {sub(s.running && phase == Some(Phase::Download), "Mbit/s")} }
+                            }
+                            div { class: "stat", div { class: "k", {ts("Upload", "Yükleme")} }
+                                div { class: "v big", {up.map(fmt_mbps).unwrap_or_else(dash)} }
+                                div { class: "s", {sub(s.running && phase == Some(Phase::Upload), "Mbit/s")} }
+                            }
+                            div { class: "stat", div { class: "k", {ts("Latency", "Gecikme")} }
+                                div { class: "v big", {r.latency_ms().map(fmt_ms).unwrap_or_else(dash)} }
+                                div { class: "s", {ts("idle", "boşta")} }
+                            }
+                            div { class: "stat", div { class: "k", {ts("Jitter", "Dalgalanma")} }
+                                div { class: "v big", {r.jitter_ms().map(fmt_ms).unwrap_or_else(dash)} }
+                                div { class: "s", {ts("change between pings", "ölçümler arası değişim")} }
+                            }
+                        }
+                        span { class: "note", style: "margin-left:4px", "{meta}" }
+                        if !s.running {
+                            div { class: "group speedlist",
+                                div { class: "row",
+                                    div { class: "grow lbl", {ts("Latency while downloading", "İndirme sırasında gecikme")} }
+                                    span { class: "val", {r.down_loaded_ms().map(fmt_ms).unwrap_or_else(dash)} }
+                                }
+                                div { class: "row",
+                                    div { class: "grow lbl", {ts("Latency while uploading", "Yükleme sırasında gecikme")} }
+                                    span { class: "val", {r.up_loaded_ms().map(fmt_ms).unwrap_or_else(dash)} }
+                                }
+                                for (e, g) in ratings(&r) {
+                                    div { key: "{e.name()}", class: "row",
+                                        div { class: "grow lbl", "{e.name()}" }
+                                        span { class: "tag", "{g.name()}" }
+                                    }
+                                }
+                            }
+                            p { class: "note", style: "margin-left:4px",
+                                {ts(
+                                    "Ratings use the method of Cloudflare's speed test. Packet loss isn't measured.",
+                                    "Değerlendirmeler Cloudflare hız testinin yöntemiyle hesaplanır. Paket kaybı ölçülmez.",
+                                )}
+                            }
+                        }
+                        p { class: "note", style: "margin-left:4px", "{privacy}" }
+                    }
+                },
+            }
+        }
+    }
+}
 
 #[component]
 fn Bench() -> Element {

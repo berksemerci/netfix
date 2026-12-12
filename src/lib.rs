@@ -24,6 +24,7 @@ pub mod platform;
 pub mod privacy;
 pub mod probe;
 pub mod settings;
+pub mod speedtest;
 pub mod third_party;
 pub mod wifi;
 

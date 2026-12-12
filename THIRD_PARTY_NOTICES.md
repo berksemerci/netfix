@@ -7,9 +7,10 @@ distributed under its own license:
 - the Rust crates compiled into the `asbrun-gui` and `asbrun` binaries, including the material
   some of them embed (style sheets, a font, code derived from other projects);
 - the parts of the Rust standard library and runtime that the compiler links into every Rust
-  program.
+  program;
+- the speed test method ported from Cloudflare's `@cloudflare/speedtest` library.
 
-The current inventory lists **287 components on Windows, 306 on macOS and 339 on Linux**,
+The current inventory lists **288 components on Windows, 307 on macOS and 340 on Linux**,
 audited for Rust 1.100.1.
 
 Asbrun was called NetFix before version 0.8.0. The 0.8.0 desktop app is built on Dioxus and Blitz
@@ -52,6 +53,7 @@ Each component records:
 - how it is included:
   - `static`: a crate compiled in;
   - `toolchain-static`: the Rust std and runtime;
+  - `adapted-source`: code or a method of another project, ported into Asbrun's own source;
 - the verbatim copyright lines from its license, NOTICE and source files;
 - the review that accepted it, where one was needed;
 - its license texts.
@@ -175,6 +177,15 @@ toolchain (Rust 1.100.1). The toolchain's verbatim license files are in
 
 When the Rust version changes, CI fails until the toolchain entries in `manual.json` and the texts
 in `licenses/rust/` are audited again.
+
+## Code adapted from other projects
+
+| Component | What Asbrun uses | License |
+|---|---|---|
+| [`@cloudflare/speedtest`](https://github.com/cloudflare/speedtest) 1.17.0 (commit `564a2c1`) | [`src/speedtest.rs`](src/speedtest.rs) ports its measurement sequence, timing rules, percentile, jitter and loaded-latency calculations and its streaming / gaming / video call ratings to Rust. No JavaScript is included. Copyright (c) 2023 Cloudflare. | `MIT` ([text](licenses/cloudflare-speedtest/1.17.0/LICENSE)) |
+
+The speed test sends its requests through the operating system's own `curl`, which Asbrun runs
+but does not ship.
 
 ## Fonts
 

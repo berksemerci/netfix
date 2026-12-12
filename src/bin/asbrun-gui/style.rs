@@ -152,7 +152,7 @@ input { font-family: inherit; }
 .conns .w { width: 110px; flex: none; }
 .stat.on { border: 2px solid var(--text); }
 .fwlist .row { gap: 12px; font-size: 13px; }
-.fwlist, .apps, .hist, .ethtab, .usage { flex-shrink: 0; }
+.fwlist, .apps, .hist, .ethtab, .usage, .speedlist { flex-shrink: 0; }
 .privlist { flex-shrink: 0; }
 .privlist .row { gap: 12px; align-items: flex-start; padding-top: 11px; padding-bottom: 11px; }
 .privlist .mark { width: 16px; flex: none; text-align: center; color: var(--faint); font-weight: 600; }

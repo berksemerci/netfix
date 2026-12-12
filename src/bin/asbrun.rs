@@ -66,6 +66,8 @@ enum Cmd {
     },
     /// Compare the speed of your DNS server with Google, Cloudflare and OpenDNS
     DnsBench,
+    /// Measure download, upload and latency with Cloudflare's speed test (uses up to about 1.3 GB)
+    Speed,
     /// Show the path (hops) traffic takes to a host
     Trace {
         /// Host name or IPv4 address
@@ -124,7 +126,7 @@ impl Cmd {
             Cmd::ProxyClear => Action::ClearProxy,
             Cmd::Status => Action::Status,
             Cmd::Restore => Action::RestoreBackup,
-            Cmd::Wifi | Cmd::Adapters { .. } | Cmd::Ping { .. } | Cmd::Trace { .. } | Cmd::DnsBench | Cmd::Hosts | Cmd::Devices | Cmd::Ethernet { .. } | Cmd::Live | Cmd::Connections { .. } | Cmd::Firewall | Cmd::Privacy | Cmd::Backup | Cmd::About | Cmd::Licenses => return None,
+            Cmd::Wifi | Cmd::Adapters { .. } | Cmd::Ping { .. } | Cmd::Trace { .. } | Cmd::DnsBench | Cmd::Speed | Cmd::Hosts | Cmd::Devices | Cmd::Ethernet { .. } | Cmd::Live | Cmd::Connections { .. } | Cmd::Firewall | Cmd::Privacy | Cmd::Backup | Cmd::About | Cmd::Licenses => return None,
         })
     }
 }
@@ -236,6 +238,32 @@ fn dns_bench_command() {
     let mut out = dnsbench::run(&servers, &cancel, &mut |_, _| {}).unwrap_or_else(|e| fail(format!("{e:#}")));
     dnsbench::rank(&mut out);
     println!("{}", dnsbench::report(&out));
+}
+
+fn speed_command() {
+    use asbrun::speedtest::{self, Phase};
+    println!(
+        "→ {}",
+        asbrun::ts(
+            "Testing with Cloudflare's speed test (speed.cloudflare.com). Depending on your speed this uses about 20 MB to 1.3 GB of data...",
+            "Cloudflare hız testiyle ölçülüyor (speed.cloudflare.com). Hızınıza göre yaklaşık 20 MB ile 1,3 GB arası veri kullanır..."
+        )
+    );
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let mut shown: Option<Phase> = None;
+    let r = speedtest::run(&cancel, &mut |r| {
+        if r.phase != shown {
+            shown = r.phase;
+            match r.phase {
+                Some(Phase::Latency) => println!("  {}", asbrun::ts("Latency...", "Gecikme...")),
+                Some(Phase::Download) => println!("  {}", asbrun::ts("Download...", "İndirme...")),
+                Some(Phase::Upload) => println!("  {}", asbrun::ts("Upload...", "Yükleme...")),
+                None => {}
+            }
+        }
+    })
+    .unwrap_or_else(|e| fail(format!("{e:#}")));
+    println!("\n{}", speedtest::report(&r));
 }
 
 fn trace_command(target: &str) {
@@ -363,6 +391,7 @@ fn main() {
         Cmd::Ping { target, count } => return ping_command(&target, count as usize),
         Cmd::Trace { target } => return trace_command(&target),
         Cmd::DnsBench => return dns_bench_command(),
+        Cmd::Speed => return speed_command(),
         Cmd::Ethernet { watch } => return ethernet_command(watch),
         Cmd::Live => return live_command(),
         Cmd::Privacy => match asbrun::privacy::read() {

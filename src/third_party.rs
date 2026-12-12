@@ -9,7 +9,7 @@
 //!
 //! Schema 2 adds, per component, `used_under` (the license Asbrun relies on
 //! when the expression offers a choice), `linkage` ("static",
-//! "toolchain-static" or "embedded-asset"), `copyright` (verbatim copyright
+//! "toolchain-static", "embedded-asset" or "adapted-source"), `copyright` (verbatim copyright
 //! lines) and `review` (why a manual review accepted it), plus a top-level
 //! `toolchain: {"rustc": "x.y.z"}`. Schema 1 files are still accepted.
 //!
@@ -67,7 +67,8 @@ pub struct Component {
     pub used_under: String,
     /// How it reaches the binary: "static" (Rust crate compiled in),
     /// "toolchain-static" (Rust std / compiler-builtins), "embedded-asset"
-    /// (fonts and icons embedded as data). Empty in schema 1.
+    /// (fonts and icons embedded as data), "adapted-source" (code or a
+    /// method ported into Asbrun's own source). Empty in schema 1.
     pub linkage: String,
     /// Copyright lines found in the component's license/NOTICE files.
     pub copyright: Vec<String>,

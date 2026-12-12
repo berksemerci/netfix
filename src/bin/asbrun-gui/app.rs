@@ -146,6 +146,18 @@ pub struct Toast {
     pub text: String,
 }
 
+/// Internet speed test (Tests › Speed test).
+#[derive(Clone, PartialEq, Default)]
+pub struct SpeedState {
+    pub running: bool,
+    /// Results so far while a test runs.
+    pub live: Option<asbrun::speedtest::Results>,
+    /// The last finished test.
+    pub results: Option<asbrun::speedtest::Results>,
+    pub error: Option<String>,
+    pub at: Option<String>,
+}
+
 /// DNS benchmark (Tests › DNS benchmark).
 #[derive(Clone, PartialEq, Default)]
 pub struct BenchState {
@@ -250,6 +262,8 @@ pub struct Ui {
     /// Bumped after a hosts file save or restore, so the page reads it again.
     pub hosts_rev: Signal<u64>,
     pub bench: Signal<BenchState>,
+    pub speed: Signal<SpeedState>,
+    speed_cancel: Signal<Option<std::sync::Arc<std::sync::atomic::AtomicBool>>>,
     bench_cancel: Signal<Option<std::sync::Arc<std::sync::atomic::AtomicBool>>>,
     probe_cancel: Signal<Option<std::sync::Arc<std::sync::atomic::AtomicBool>>>,
     toast_seq: Signal<u64>,
@@ -651,6 +665,85 @@ impl Ui {
         });
     }
 
+    /// Runs the speed test against Cloudflare (speed.cloudflare.com) through
+    /// the system curl. Only test traffic is sent; results stay here.
+    pub fn start_speed(mut self) {
+        use asbrun::speedtest::Results;
+        use std::sync::atomic::AtomicBool;
+        use std::sync::{Arc, Mutex};
+        if self.speed.peek().running {
+            return;
+        }
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.speed_cancel.set(Some(cancel.clone()));
+        self.speed.with_mut(|s| {
+            s.running = true;
+            s.live = Some(Results::default());
+            s.error = None;
+        });
+        // (results so far, finished result)
+        type Shared = (Results, Option<Result<Results, String>>);
+        let shared: Arc<Mutex<Shared>> = Arc::new(Mutex::new((Results::default(), None)));
+        let theirs = shared.clone();
+        let demo = screenshot_mode();
+        std::thread::spawn(move || {
+            let lock = || theirs.lock().unwrap_or_else(|e| e.into_inner());
+            let res = if demo {
+                demo_speed(&cancel, &mut |r| lock().0 = r.clone());
+                Ok(asbrun::speedtest::demo())
+            } else {
+                asbrun::speedtest::run(&cancel, &mut |r| lock().0 = r.clone()).map_err(|e| format!("{e:#}"))
+            };
+            lock().1 = Some(res);
+        });
+        spawn(async move {
+            loop {
+                worker::sleep(Duration::from_millis(150)).await;
+                let (live, finished) = shared.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                let stopped = self.speed_cancel.peek().as_ref().is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed));
+                match finished {
+                    None => self.speed.with_mut(|s| s.live = Some(live)),
+                    Some(res) => {
+                        self.speed_cancel.set(None);
+                        let title = ts("Speed test", "Hız testi").to_string();
+                        match res {
+                            Ok(_) if stopped => self.speed.with_mut(|s| {
+                                s.running = false;
+                                s.live = None;
+                            }),
+                            Ok(r) => {
+                                self.push_log(HistKind::Test, title, true, asbrun::speedtest::report(&r));
+                                self.speed.with_mut(|s| {
+                                    s.running = false;
+                                    s.live = None;
+                                    s.results = Some(r);
+                                    s.at = Some(now());
+                                });
+                            }
+                            Err(e) => {
+                                let e = clean(&e);
+                                self.push_log(HistKind::Test, title, false, e.clone());
+                                self.speed.with_mut(|s| {
+                                    s.running = false;
+                                    s.live = None;
+                                    s.error = Some(e);
+                                });
+                            }
+                        }
+                        break;
+                    }
+                }
+            }
+        });
+    }
+
+    /// Stops the speed test; the previous results stay.
+    pub fn stop_speed(self) {
+        if let Some(c) = self.speed_cancel.peek().as_ref() {
+            c.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+
     /// Stops the DNS benchmark; the previous results stay.
     pub fn stop_bench(self) {
         if let Some(c) = self.bench_cancel.peek().as_ref() {
@@ -831,6 +924,31 @@ fn probe_log(kind: ProbeKind, r: &ProbeRun) -> (String, bool, String) {
 }
 
 /// Screenshot mode: sample results instead of real packets.
+/// Screenshots: plays the sample results in a couple of seconds.
+fn demo_speed(cancel: &std::sync::atomic::AtomicBool, emit: &mut dyn FnMut(&asbrun::speedtest::Results)) {
+    use asbrun::speedtest::{Phase, Results};
+    let full = asbrun::speedtest::demo();
+    let mut r = Results { colo: full.colo.clone(), ..Default::default() };
+    let steps = 24;
+    for i in 0..steps {
+        if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+            return;
+        }
+        let f = (i + 1) as f32 / steps as f32;
+        r.progress = f;
+        r.phase = Some(if f < 0.3 { Phase::Latency } else if f < 0.7 { Phase::Download } else { Phase::Upload });
+        r.latency = full.latency[..((f * 3.0).min(1.0) * full.latency.len() as f32) as usize].to_vec();
+        if f >= 0.3 {
+            r.down = full.down[..(((f - 0.3) / 0.4).min(1.0) * full.down.len() as f32) as usize].to_vec();
+        }
+        if f >= 0.7 {
+            r.up = full.up[..(((f - 0.7) / 0.3).min(1.0) * full.up.len() as f32) as usize].to_vec();
+        }
+        emit(&r);
+        std::thread::sleep(Duration::from_millis(80));
+    }
+}
+
 fn demo_probe(kind: ProbeKind, count: usize, cancel: &std::sync::atomic::AtomicBool, emit: &mut dyn FnMut(&ProbeRun)) {
     use asbrun::probe::Hop;
     use std::net::Ipv4Addr;
@@ -954,6 +1072,8 @@ pub fn root() -> Element {
             probe: Signal::new(ProbeState::default()),
             hosts_rev: Signal::new(0),
             bench: Signal::new(BenchState::default()),
+            speed: Signal::new(SpeedState::default()),
+            speed_cancel: Signal::new(None),
             bench_cancel: Signal::new(None),
             probe_cancel: Signal::new(None),
             toast_seq: Signal::new(0),

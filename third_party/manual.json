@@ -391,6 +391,29 @@
           "path": "licenses/rust/1.100.1/deps/adler2-2.0.1/LICENSE-APACHE"
         }
       ]
+    },
+    {
+      "name": "@cloudflare/speedtest (measurement method)",
+      "version": "1.17.0",
+      "license": "MIT",
+      "used_under": "MIT",
+      "url": "https://github.com/cloudflare/speedtest/tree/564a2c113a0e2c014dc6377c13375524c252c3ee",
+      "platforms": [
+        "windows",
+        "linux",
+        "macos"
+      ],
+      "linkage": "adapted-source",
+      "copyright": [
+        "Copyright (c) 2023 Cloudflare"
+      ],
+      "note": "Not linked: src/speedtest.rs ports the library's default measurement sequence, timing rules (src/engines/BandwidthEngine), percentile/jitter/loaded-latency calculations (src/Results/MeasurementCalculations.ts, src/utils/numbers.ts) and AIM ratings (src/Results/ScoresCalculations.ts, src/config/internalConfig.ts) to Rust, from commit 564a2c113a0e2c014dc6377c13375524c252c3ee (package.json version 1.17.0). The copyright line is verbatim from its LICENSE.",
+      "texts": [
+        {
+          "title": "MIT License (@cloudflare/speedtest)",
+          "path": "licenses/cloudflare-speedtest/1.17.0/LICENSE"
+        }
+      ]
     }
   ]
 }

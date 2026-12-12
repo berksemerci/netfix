@@ -107,6 +107,7 @@ LINKAGES = {
     "embedded-asset": "data (font, icon, ...) embedded into the executables as bytes",
     "toolchain-static": "part of the Rust toolchain (std, compiler-builtins) that rustc "
                         "links statically into every binary",
+    "adapted-source": "code or method of another project ported into Asbrun's own source",
 }
 
 # ---------------------------------------------------------------- license policy

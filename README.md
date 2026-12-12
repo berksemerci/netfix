@@ -43,6 +43,7 @@ manage the system proxy and find the clearest Wi-Fi channel for your router.
 | 🔌 **System proxy** | Set or remove a system-wide HTTP/HTTPS proxy with a bypass list. Input is validated before anything changes. |
 | 📶 **Wi-Fi channel advisor** | Scans nearby networks, scores every channel by interference and tells you which channel to set on your router. |
 | 🏁 **DNS benchmark** | Times your current DNS server against Google, Cloudflare and OpenDNS from where you are, and offers to switch only when the gain is clear. |
+| 🚀 **Speed test** | Download, upload, latency, jitter and latency under load, measured on Cloudflare's network with the method of Cloudflare's open-source speed test, plus ratings for video streaming, online gaming and video calls. Runs only when you start it; the results aren't sent anywhere. |
 | 🏓 **Ping & traceroute** | Delay, jitter and lost packets to any host, and every router on the way there, explained in plain words. |
 | 🕵️ **Privacy check** | Spots DNS or IPv6 going around your VPN, and shows who can see your lookups, encrypted DNS and proxy. Checked on this computer; nothing is sent. |
 | 🧱 **Firewall** | Whether the firewall is on for the network in use, per profile, and which apps it lets in, merged per app. Read-only. |
@@ -171,6 +172,7 @@ $ sudo asbrun wifi
 | `asbrun status` | Show the network status |
 | `asbrun wifi` | Scan Wi-Fi and recommend the clearest channel |
 | `asbrun ping <host> [-n 20]` | Ping a host: delay, jitter, lost packets (no admin rights needed) |
+| `asbrun speed` | Measure download, upload and latency with Cloudflare's speed test; uses about 20 MB to 1.3 GB of data (no admin rights needed) |
 | `asbrun dns-bench` | Compare your DNS server with Google, Cloudflare and OpenDNS (no admin rights needed) |
 | `asbrun trace <host>` | Show the path (hops) to a host (no admin rights needed) |
 | `asbrun privacy` | Check what your DNS, VPN, proxy and IPv6 settings reveal, on this computer only |
@@ -190,7 +192,7 @@ Add `--lang tr` to any command for Turkish output.
 
 ## Privacy & open source
 
-- **No data leaves your computer.** Asbrun has no telemetry, analytics or update check, and makes no network requests in the background. Only the Smart repair checks, when you run them, connect to `1.1.1.1`, `8.8.8.8` and `example.com` to test your connection, ping/traceroute send packets only to the host you choose, and the DNS benchmark looks up 10 popular sites at the DNS servers it compares. Wi-Fi scan results stay in memory. Usage and History are saved only if you turn them on, on your computer only. See the [Privacy Policy](PRIVACY.md).
+- **No data leaves your computer.** Asbrun has no telemetry, analytics or update check, and makes no network requests in the background. Only the Smart repair checks, when you run them, connect to `1.1.1.1`, `8.8.8.8` and `example.com` to test your connection, ping/traceroute send packets only to the host you choose, the DNS benchmark looks up 10 popular sites at the DNS servers it compares, and the speed test downloads and uploads test data to and from `speed.cloudflare.com` (results aren't sent). Wi-Fi scan results stay in memory. Usage and History are saved only if you turn them on, on your computer only. See the [Privacy Policy](PRIVACY.md).
 - **Free and open source** under the [MIT License](LICENSE).
 - **Third-party licenses:** every package ships the licenses of all bundled third-party software ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)). You can read them in three places:
   - in the app under **About › Open source licenses**;
