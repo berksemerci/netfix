@@ -770,11 +770,14 @@ fn SpeedPage() -> Element {
     use asbrun::speedtest::{fmt_bytes, fmt_mbps, fmt_ms, ratings, Phase};
     let ui = use_ui();
     let p = ui.pal();
+    // Debug builds: ASBRUN_DEV_TAB=1 opens the History tab (screenshots).
+    let mut tab = use_signal(|| if crate::app::dev_flag("ASBRUN_DEV_TAB") { 1usize } else { 0 });
     use_hook(move || {
-        if crate::app::screenshot_mode() && ui.speed.peek().results.is_none() {
+        if crate::app::screenshot_mode() && ui.speed.peek().results.is_none() && *tab.peek() == 0 {
             ui.start_speed();
         }
     });
+    let tabs = vec![ts("Last test", "Son test").to_string(), ts("History", "Geçmiş").to_string()];
     let s = ui.speed.read().clone();
     let shown = if s.running { s.live.clone() } else { s.results.clone() };
     let phase = shown.as_ref().and_then(|r| r.phase);
@@ -788,7 +791,9 @@ fn SpeedPage() -> Element {
         Head {
             title: ts("Internet speed test", "İnternet hız testi").to_string(),
             sub: ts("Measured on Cloudflare's network. Runs only when you press Start.", "Cloudflare'ın ağı üzerinden ölçülür. Yalnızca Başlat'a bastığınızda çalışır.").to_string(),
-            if s.running {
+            Seg { items: tabs, on: tab(), onpick: move |i| tab.set(i) }
+            if tab() == 1 {
+            } else if s.running {
                 button { class: "btn", onclick: move |_| ui.stop_speed(), {ts("Stop", "Durdur")} }
             } else if s.results.is_some() {
                 button { class: "btn", onclick: move |_| ui.start_speed(),
@@ -797,6 +802,9 @@ fn SpeedPage() -> Element {
                 }
             }
         }
+        if tab() == 1 {
+            SpeedHistory {}
+        } else {
         div { class: "content",
             if let Some(e) = s.error.clone() {
                 div { class: "band soft", div { class: "grow", div { class: "t", {ts("The speed test couldn't finish", "Hız testi tamamlanamadı")} } div { class: "d", "{e}" } } }
@@ -885,6 +893,161 @@ fn SpeedPage() -> Element {
                     }
                 },
             }
+        }
+        }
+    }
+}
+
+fn link_name(link: &str) -> &'static str {
+    match link {
+        "ethernet" => "Ethernet",
+        "wifi" => "Wi-Fi",
+        _ => ts("Other", "Diğer"),
+    }
+}
+
+#[component]
+fn SpeedHistory() -> Element {
+    use asbrun::history::{self, slowest_hour, speed_average};
+    use asbrun::speedtest::{fmt_mbps, fmt_ms};
+    let ui = use_ui();
+    let p = ui.pal();
+    let mut metric = use_signal(|| 0usize);
+    let _ = ui.history_rev.read();
+    if !history::enabled() {
+        return rsx! {
+            div { class: "content",
+                HistoryOff { what: ts("Speed test history is off", "Hız testi geçmişi kapalı").to_string() }
+            }
+        };
+    }
+    let store = history::snapshot();
+    let from = history::day(29);
+    let mut speeds: Vec<history::Speed> = store.speeds.iter().filter(|s| s.t.as_str() >= from.as_str()).cloned().collect();
+    speeds.sort_by(|a, b| a.t.cmp(&b.t));
+    if speeds.is_empty() {
+        return rsx! {
+            div { class: "content",
+                div { class: "empty",
+                    Icon { name: "gauge", color: p.faint.to_string(), size: 30 }
+                    div { class: "t", {ts("No speed tests saved yet", "Henüz kayıtlı hız testi yok")} }
+                    div { style: "max-width:520px", {ts("Every speed test you run from now on is added here, so you can compare connections and times of day.", "Bundan sonra çalıştırdığınız her hız testi buraya eklenir; bağlantıları ve günün saatlerini karşılaştırabilirsiniz.")} }
+                }
+                HistoryControls {}
+            }
+        };
+    }
+    let tile = |link: &str| speed_average(&speeds, link);
+    let slow = slowest_hour(&speeds);
+    // Chart: x = time within the last 30 days, y = the chosen metric.
+    let m = metric();
+    let val = |s: &history::Speed| match m {
+        0 => s.down,
+        1 => s.up,
+        _ => s.latency,
+    };
+    let start = chrono::NaiveDate::parse_from_str(&from, "%Y-%m-%d").ok();
+    let (w, h) = (600.0f64, 150.0f64);
+    let xpos = |t: &str| -> f64 {
+        let d = chrono::NaiveDateTime::parse_from_str(t, "%Y-%m-%dT%H:%M:%S").ok();
+        let mins = match (d, start) {
+            (Some(d), Some(s)) => (d - s.and_hms_opt(0, 0, 0).unwrap_or_default()).num_minutes() as f64,
+            _ => 0.0,
+        };
+        8.0 + (mins / (30.0 * 1440.0)).clamp(0.0, 1.0) * (w - 16.0)
+    };
+    let max = speeds.iter().filter_map(val).fold(0.0f64, f64::max);
+    let top = if m == 2 { asbrun::live::nice_max(max.max(1.0) * 1e6) / 1e6 } else { asbrun::live::nice_max(max) };
+    let ypos = |v: f64| h - 1.0 - (v / top).min(1.0) * (h - 12.0);
+    let series: Vec<(&str, Vec<(f64, f64)>)> = ["ethernet", "wifi", "other"]
+        .iter()
+        .map(|l| (*l, speeds.iter().filter(|s| s.link == *l).filter_map(|s| val(s).map(|v| (xpos(&s.t), ypos(v)))).collect::<Vec<_>>()))
+        .filter(|(_, pts)| !pts.is_empty())
+        .collect();
+    let grid = if *ui.dark.read() { "#333331" } else { "#DDD9D0" };
+    let top_label = if m == 2 { format!("{top:.0} ms") } else { format!("{} Mbit/s", fmt_mbps(top)) };
+    let metrics = vec![ts("Download", "İndirme").to_string(), ts("Upload", "Yükleme").to_string(), ts("Latency", "Gecikme").to_string()];
+    let recent: Vec<history::Speed> = speeds.iter().rev().take(10).cloned().collect();
+    let dash = || "—".to_string();
+    rsx! {
+        div { class: "content",
+            div { class: "stats speedlist",
+                for link in ["ethernet", "wifi"] {
+                    div { key: "{link}", class: "stat",
+                        div { class: "k", {match tile(link) { Some((n, ..)) => t!("{} · {n} tests", "{} · {n} test", link_name(link)), None => link_name(link).to_string() }} }
+                        div { class: "v big", {tile(link).map(|(_, d, u, _)| format!("{} / {}", fmt_mbps(d), fmt_mbps(u))).unwrap_or_else(dash)} }
+                        div { class: "s", {match tile(link) { Some((.., l)) => t!("avg Mbit/s ↓ / ↑ · {}", "ort. Mbit/s ↓ / ↑ · {}", fmt_ms(l)), None => ts("no tests yet", "henüz test yok").to_string() }} }
+                    }
+                }
+                div { class: "stat",
+                    div { class: "k", {ts("Slowest time of day", "En yavaş saat")} }
+                    div { class: "v big", {slow.map(|(h, _)| format!("{h:02}:00")).unwrap_or_else(dash)} }
+                    div { class: "s", {match slow {
+                        Some((_, d)) => t!("downloads {:.0}% slower", "indirme %{:.0} daha yavaş", d * 100.0),
+                        None => ts("needs tests at different hours", "farklı saatlerde test gerekir").to_string(),
+                    }} }
+                }
+            }
+            div { class: "group speedlist", style: "padding:12px 14px",
+                div { style: "display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:12px",
+                    span { class: "note", style: "display:flex;align-items:center;gap:6px",
+                        {ts("Last 30 days", "Son 30 gün")}
+                        span { style: "width:12px;height:2px;background:{p.text};margin-left:10px" }
+                        "Ethernet"
+                        span { style: "width:12px;height:0;border-top:2px dashed {p.faint};margin-left:8px" }
+                        "Wi-Fi"
+                        span { style: "margin-left:8px", {t!("scale {}", "ölçek {}", top_label)} }
+                    }
+                    Seg { items: metrics, on: m, onpick: move |i| metric.set(i) }
+                }
+                svg { view_box: "0 0 600 150", width: "100%", height: "150",
+                    line { x1: "0", y1: "11", x2: "600", y2: "11", stroke: "{grid}", stroke_width: "1" }
+                    line { x1: "0", y1: "80", x2: "600", y2: "80", stroke: "{grid}", stroke_width: "1" }
+                    line { x1: "0", y1: "149", x2: "600", y2: "149", stroke: "{grid}", stroke_width: "1" }
+                    for (link, pts) in series {
+                        path {
+                            key: "{link}",
+                            d: pts.iter().enumerate().map(|(i, (x, y))| format!("{}{x:.1} {y:.1}", if i == 0 { "M" } else { " L" })).collect::<String>(),
+                            fill: "none",
+                            stroke: if link == "ethernet" { p.text } else { p.faint },
+                            stroke_width: if link == "ethernet" { "2" } else { "1.5" },
+                            stroke_dasharray: if link == "wifi" { "5 4" } else if link == "other" { "2 3" } else { "none" },
+                        }
+                        for (i, (x, y)) in pts.iter().enumerate() {
+                            circle { key: "{link}{i}", cx: "{x:.1}", cy: "{y:.1}", r: "3", fill: if link == "ethernet" { p.text } else { p.faint } }
+                        }
+                    }
+                }
+                div { style: "display:flex;justify-content:space-between;margin-top:2px",
+                    span { class: "note", {ts("30 days ago", "30 gün önce")} }
+                    span { class: "note", {ts("today", "bugün")} }
+                }
+            }
+            div { class: "group speedlist",
+                div { class: "row", style: "font-size:12px;color:var(--faint);min-height:32px",
+                    span { style: "width:110px;flex:none", {ts("Date", "Tarih")} }
+                    span { style: "width:80px;flex:none", {ts("Connection", "Bağlantı")} }
+                    span { class: "grow", {ts("Download / upload", "İndirme / yükleme")} }
+                    span { style: "width:70px;flex:none;text-align:right", {ts("Latency", "Gecikme")} }
+                    span { style: "width:56px;flex:none;text-align:right", {ts("Server", "Sunucu")} }
+                }
+                for (i, sp) in recent.into_iter().enumerate() {
+                    div { key: "{i}", class: "row", style: "font-size:13px;min-height:38px",
+                        span { style: "width:110px;flex:none", {sp.t.get(5..16).unwrap_or(&sp.t).replace('T', " ")} }
+                        span { style: "width:80px;flex:none", {link_name(&sp.link)} }
+                        span { class: "grow", {format!("{} / {} Mbit/s", sp.down.map(fmt_mbps).unwrap_or_else(dash), sp.up.map(fmt_mbps).unwrap_or_else(dash))} }
+                        span { style: "width:70px;flex:none;text-align:right", {sp.latency.map(fmt_ms).unwrap_or_else(dash)} }
+                        span { style: "width:56px;flex:none;text-align:right", {sp.colo.clone().unwrap_or_else(dash)} }
+                    }
+                }
+            }
+            p { class: "note", style: "margin-left:4px",
+                {ts(
+                    "Only the connection type (Ethernet or Wi-Fi) is saved with each test, never the network name or an IP address.",
+                    "Her testle yalnızca bağlantı türü (Ethernet veya Wi-Fi) kaydedilir; ağ adı (SSID) ya da IP adresi kaydedilmez.",
+                )}
+            }
+            HistoryControls {}
         }
     }
 }
@@ -1413,8 +1576,8 @@ fn HistoryOff(what: String) -> Element {
                 div { class: "t", "{what}" }
                 div { class: "d",
                     {ts(
-                        "Turn it on to keep, on this computer only: hourly download and upload totals per adapter, and the reports of the checks and repairs you run. No apps, sites or Wi-Fi networks. Kept 90 days, counted only while Asbrun is open.",
-                        "Açarsanız yalnızca bu bilgisayarda şunlar tutulur: bağdaştırıcı başına saatlik indirme ve yükleme toplamları ve çalıştırdığınız kontrol ve onarımların raporları. Uygulamalar, siteler ve Wi-Fi ağları tutulmaz. 90 gün saklanır, yalnızca Asbrun açıkken sayılır.",
+                        "Turn it on to keep, on this computer only: hourly download and upload totals per adapter, your speed test results, and the reports of the checks and repairs you run. No apps, sites or Wi-Fi networks. Kept 90 days, counted only while Asbrun is open.",
+                        "Açarsanız yalnızca bu bilgisayarda şunlar tutulur: bağdaştırıcı başına saatlik indirme ve yükleme toplamları, hız testi sonuçlarınız ve çalıştırdığınız kontrol ve onarımların raporları. Uygulamalar, siteler ve Wi-Fi ağları tutulmaz. 90 gün saklanır, yalnızca Asbrun açıkken sayılır.",
                     )}
                 }
             }

@@ -41,7 +41,7 @@ Asbrun makes **no network requests in the background**. Seven things you start c
 | Smart repair checks | Only when you run them | To test your connection, Asbrun opens a connection to `1.1.1.1` and `8.8.8.8` (port 443, Cloudflare and Google), closes it without sending data, and looks up `example.com` through your DNS server, then connects to it the same way. The results stay in memory. |
 | Ping and traceroute | Only when you start them | Asbrun sends small ICMP echo packets (ping) to the one host you type or pick, and for traceroute the same packets with increasing hop limits, so each router on the way answers. A host name is first looked up through your DNS server. On macOS and Linux the system `ping` and `traceroute` (or `tracepath`) tools do this. Results stay in memory and in the Activity log of the current session. |
 | DNS benchmark | Only when you run it | Asbrun asks your current DNS server, Google Public DNS (`8.8.8.8`), Cloudflare DNS (`1.1.1.1`) and OpenDNS (`208.67.222.222`) for the addresses of 10 popular sites (google.com, youtube.com, wikipedia.org, microsoft.com, apple.com, amazon.com, github.com, cloudflare.com, instagram.com, netflix.com), three times each, over UDP port 53. Nothing else is sent; those providers handle the lookups under their own privacy policies. Results stay in memory and in the Activity log of the current session. |
-| Speed test | Only when you start it | Asbrun runs the system `curl` to download test data from and upload test data to Cloudflare's speed test service (`speed.cloudflare.com/__down` and `/__up`), over HTTPS. Depending on your connection speed this is about 20 MB to 1.3 GB. Cloudflare sees your IP address and this traffic, under its own privacy policy. From the replies Asbrun reads only the timings and the server location code (for example `FRA`). Unlike Cloudflare's own speed test page, Asbrun doesn't send the results to Cloudflare. Results stay in memory and in the Activity log of the current session (and in History if you turned it on). |
+| Speed test | Only when you start it | Asbrun runs the system `curl` to download test data from and upload test data to Cloudflare's speed test service (`speed.cloudflare.com/__down` and `/__up`), over HTTPS. Depending on your connection speed this is about 20 MB to 1.3 GB. Cloudflare sees your IP address and this traffic, under its own privacy policy. From the replies Asbrun reads only the timings and the server location code (for example `FRA`). Unlike Cloudflare's own speed test page, Asbrun doesn't send the results to Cloudflare. Results stay in memory and in the Activity log of the current session (and, if you turned on saved history, in History and the speed test's History tab). |
 | Local devices | When you open the page or refresh it | Asbrun reads your computer's neighbor (ARP) table, which the system keeps anyway; it doesn't scan the network. To show names, it asks your router (reverse DNS, UDP port 53) for the name of each address in the list, so these lookups stay on your local network. The list stays in memory. |
 | Links | Only when you click them | *Buy me a coffee*, *Source code*, *Privacy policy* and *Report an issue* open in your web browser and are subject to those websites' privacy policies. |
 
@@ -70,7 +70,10 @@ saved history. Asbrun then keeps `history.json` in the same folder, with:
   own counters once a minute, and only while Asbrun is open. No apps, websites or addresses;
 - the reports of the checks and repairs you run, the same text as the Activity log. These can
   contain your local IP addresses, DNS servers and host names you pinged. Wi-Fi scans are not saved,
-  because they list other people's networks.
+  because they list other people's networks;
+- the results of the speed tests you run: time, download, upload, latency, jitter, the Cloudflare
+  location code and the connection type (Ethernet, Wi-Fi or other). Not the network name (SSID) or
+  any address.
 
 Entries older than 90 days are removed. *Delete history* empties the file; *Turn off* stops saving
 and deletes it. It never leaves your computer.
@@ -132,7 +135,8 @@ Questions or concerns: open an issue at <https://github.com/berksemerci/netfix/i
   kaydedilir; Hosts dosyası sayfasından geri yüklenebilir.
 - Kullanım ve Geçmiş kaydı siz açmadıkça kapalıdır. Açarsanız aynı klasördeki `history.json` dosyasında
   bağdaştırıcı başına saatlik indirme/yükleme toplamları (yalnızca Asbrun açıkken, dakikada bir) ve
-  çalıştırdığınız kontrol ve onarımların raporları tutulur. Raporlarda yerel IP adresleri, DNS
+  çalıştırdığınız kontrol ve onarımların raporları ile hız testi sonuçları (saat, hızlar, gecikme,
+  Cloudflare konum kodu ve bağlantı türü: Ethernet, Wi-Fi veya diğer; ağ adı ve adres değil) tutulur. Raporlarda yerel IP adresleri, DNS
   sunucuları ve ping attığınız adresler bulunabilir. Uygulama ve site bilgisi tutulmaz; Wi-Fi
   taramaları kaydedilmez. 90 günden eski kayıtlar silinir. *Kapat* kaydı durdurur ve dosyayı siler.
 - Uygulamalar ve bağlantılar sayfası sistemin listelediği bağlantıları yalnızca okur; adresler için

@@ -61,6 +61,68 @@ pub struct Store {
     pub usage: Vec<Hour>,
     #[serde(default)]
     pub events: Vec<Event>,
+    #[serde(default)]
+    pub speeds: Vec<Speed>,
+}
+
+/// One finished speed test. Only the connection type is kept, never the
+/// network name or an address.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Speed {
+    /// Local time, "YYYY-MM-DDTHH:MM:SS".
+    pub t: String,
+    /// "ethernet", "wifi" or "other".
+    pub link: String,
+    /// bits/s
+    pub down: Option<f64>,
+    pub up: Option<f64>,
+    /// ms
+    pub latency: Option<f64>,
+    pub jitter: Option<f64>,
+    /// Cloudflare location code, e.g. "FRA".
+    pub colo: Option<String>,
+}
+
+/// Averages of one connection type: (tests, download, upload, latency).
+pub fn speed_average(speeds: &[Speed], link: &str) -> Option<(usize, f64, f64, f64)> {
+    let v: Vec<&Speed> = speeds.iter().filter(|s| s.link == link).collect();
+    let avg = |f: fn(&Speed) -> Option<f64>| {
+        let x: Vec<f64> = v.iter().filter_map(|s| f(s)).collect();
+        if x.is_empty() { 0.0 } else { x.iter().sum::<f64>() / x.len() as f64 }
+    };
+    (!v.is_empty()).then(|| (v.len(), avg(|s| s.down), avg(|s| s.up), avg(|s| s.latency)))
+}
+
+/// The hour of day when downloads are slowest, and by how much (0–1), once
+/// there are enough tests to say: at least 8 with a download, in at least 3
+/// different hours with 2 or more tests each, and at least 15% below normal.
+/// Each test is compared with the average of its own connection type, so a
+/// Wi-Fi test doesn't look like a slow hour on Ethernet.
+pub fn slowest_hour(speeds: &[Speed]) -> Option<(u32, f64)> {
+    let with: Vec<(&Speed, f64)> = speeds.iter().filter_map(|s| s.down.filter(|d| *d > 0.0).map(|d| (s, d))).collect();
+    if with.len() < 8 {
+        return None;
+    }
+    let mut link_avg: BTreeMap<&str, (f64, usize)> = BTreeMap::new();
+    for (s, d) in &with {
+        let e = link_avg.entry(s.link.as_str()).or_insert((0.0, 0));
+        e.0 += d;
+        e.1 += 1;
+    }
+    let mut hours: BTreeMap<u32, (f64, usize)> = BTreeMap::new();
+    for (s, d) in &with {
+        let Some(h) = s.t.get(11..13).and_then(|h| h.parse::<u32>().ok()) else { continue };
+        let (sum, n) = link_avg[s.link.as_str()];
+        let e = hours.entry(h).or_insert((0.0, 0));
+        e.0 += d / (sum / n as f64);
+        e.1 += 1;
+    }
+    let busy: Vec<(u32, f64)> = hours.into_iter().filter(|(_, (_, n))| *n >= 2).map(|(h, (r, n))| (h, r / n as f64)).collect();
+    if busy.len() < 3 {
+        return None;
+    }
+    let (h, ratio) = busy.into_iter().min_by(|a, b| a.1.total_cmp(&b.1))?;
+    (ratio <= 0.85).then_some((h, 1.0 - ratio))
 }
 
 impl Store {
@@ -80,6 +142,7 @@ impl Store {
     pub fn prune(&mut self, cutoff_day: &str) {
         self.usage.retain(|e| e.h.as_str() >= cutoff_day);
         self.events.retain(|e| e.t.as_str() >= cutoff_day);
+        self.speeds.retain(|e| e.t.as_str() >= cutoff_day);
     }
 
     /// Totals per day ("YYYY-MM-DD" → (rx, tx)) for days `>= from_day`.
@@ -257,6 +320,11 @@ pub fn add_event(kind: Kind, title: &str, ok: bool, detail: &str) {
 }
 
 /// Adds traffic to the current hour.
+/// Saves a finished speed test (only when saving is on).
+pub fn add_speed(speed: Speed) {
+    change(|s| s.speeds.push(speed));
+}
+
 pub fn add_usage(adapter: &str, rx: u64, tx: u64) {
     let h = now_hour();
     change(|s| s.add_usage(&h, adapter, rx, tx));
@@ -338,11 +406,92 @@ pub fn demo() -> Store {
         ev(0, "18:30:05", Kind::Test, "Ethernet check", true, "Ethernet\nThe cable connection looks healthy\n1 Gbit/s, full duplex, no errors while watching."),
         ev(0, "18:42:31", Kind::Test, "DNS benchmark", true, "Your router is the fastest (1.1 ms). Keep it."),
     ];
+    // (days ago, time, link, down, up, latency)
+    let tests = [
+        (27, "20:41", "ethernet", 452.0, 39.6, 43.0),
+        (25, "09:12", "wifi", 221.0, 37.9, 47.0),
+        (23, "21:15", "ethernet", 438.0, 40.2, 44.0),
+        (20, "13:30", "ethernet", 611.0, 40.8, 41.0),
+        (18, "21:05", "wifi", 158.0, 36.1, 52.0),
+        (16, "09:40", "ethernet", 618.0, 41.1, 40.0),
+        (13, "13:02", "wifi", 233.0, 38.4, 46.0),
+        (11, "20:55", "ethernet", 447.0, 40.0, 43.0),
+        (9, "09:25", "ethernet", 622.0, 41.3, 41.0),
+        (7, "13:48", "ethernet", 607.0, 40.9, 41.0),
+        (5, "09:05", "wifi", 226.0, 38.0, 47.0),
+        (3, "13:20", "wifi", 238.0, 38.8, 46.0),
+        (2, "09:50", "ethernet", 615.0, 41.0, 41.0),
+        (0, "09:15", "ethernet", 617.0, 40.4, 41.0),
+    ];
+    s.speeds = tests
+        .iter()
+        .map(|(d, t, link, down, up, lat)| Speed {
+            t: format!("{}T{t}:00", day(*d)),
+            link: link.to_string(),
+            down: Some(down * 1e6),
+            up: Some(up * 1e6),
+            latency: Some(*lat),
+            jitter: Some(1.6),
+            colo: Some("IST".into()),
+        })
+        .collect();
     s
 }
 
 #[cfg(test)]
 mod tests {
+    fn sp(t: &str, link: &str, down: f64) -> Speed {
+        Speed { t: t.into(), link: link.into(), down: Some(down), up: None, latency: Some(40.0), jitter: None, colo: None }
+    }
+
+    #[test]
+    fn speed_averages_per_link() {
+        let v = [sp("2026-12-01T10:00:00", "ethernet", 600.0), sp("2026-12-02T10:00:00", "ethernet", 400.0), sp("2026-12-02T11:00:00", "wifi", 200.0)];
+        assert_eq!(speed_average(&v, "ethernet"), Some((2, 500.0, 0.0, 40.0)));
+        assert_eq!(speed_average(&v, "wifi").map(|a| a.0), Some(1));
+        assert_eq!(speed_average(&v, "other"), None);
+    }
+
+    #[test]
+    fn slowest_hour_needs_enough_tests() {
+        let mut v = vec![
+            sp("2026-12-01T09:00:00", "ethernet", 600.0),
+            sp("2026-12-02T09:00:00", "ethernet", 600.0),
+            sp("2026-12-01T13:00:00", "ethernet", 600.0),
+            sp("2026-12-02T13:00:00", "ethernet", 600.0),
+            sp("2026-12-01T21:00:00", "ethernet", 400.0),
+            sp("2026-12-02T21:00:00", "ethernet", 400.0),
+            sp("2026-12-03T09:00:00", "wifi", 200.0),
+        ];
+        assert_eq!(slowest_hour(&v), None, "7 tests are not enough");
+        v.push(sp("2026-12-04T09:00:00", "wifi", 200.0));
+        let (h, drop) = slowest_hour(&v).unwrap();
+        assert_eq!(h, 21);
+        // Ethernet averages 533; 400 is 25% below it.
+        assert!((drop - 0.25).abs() < 0.01, "{drop}");
+        // Wi-Fi alone being slower doesn't make 09:00 the slow hour.
+        assert_ne!(h, 9);
+    }
+
+    #[test]
+    fn slowest_hour_ignores_small_differences() {
+        let v: Vec<Speed> = (0..9).map(|i| sp(&format!("2026-12-0{}T{:02}:00:00", i % 3 + 1, [9, 13, 21][i % 3]), "ethernet", 600.0 - (i % 3) as f64 * 20.0)).collect();
+        assert_eq!(slowest_hour(&v), None);
+    }
+
+    #[test]
+    fn demo_has_a_slow_evening() {
+        let (h, drop) = slowest_hour(&demo().speeds).unwrap();
+        assert_eq!(h, 21);
+        assert!(drop > 0.15 && drop < 0.4, "{drop}");
+    }
+
+    #[test]
+    fn old_files_without_speeds_still_load() {
+        let s: Store = serde_json::from_str(r#"{"usage":[],"events":[]}"#).unwrap();
+        assert!(s.speeds.is_empty());
+    }
+
     use super::*;
 
     #[test]
