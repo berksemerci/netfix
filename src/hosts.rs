@@ -2,7 +2,10 @@
 //!
 //! Edits keep the file as it is except for the lines the user changed:
 //! comments, blank lines and lines Asbrun doesn't recognise are written back
-//! byte for byte, and the original line ending style is kept. An entry the
+//! byte for byte, and the original line ending style and byte order mark are
+//! kept. That holds for files that aren't UTF-8 too (a comment in an old code
+//! page): bytes that aren't UTF-8 are carried through as private-use
+//! characters ([`decode`]) and turned back into the same bytes on save. An entry the
 //! user turns off is commented out with an `#asbrun-off ` prefix, so it can
 //! be turned on again; ordinary comments are never treated as entries.
 //!
@@ -96,6 +99,7 @@ impl Entry {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Hosts {
     pub lines: Vec<Line>,
+    bom: bool,
     crlf: bool,
     trailing_newline: bool,
 }
@@ -117,7 +121,8 @@ fn parse_entry(text: &str) -> Option<(String, Vec<String>, Option<String>)> {
 
 impl Hosts {
     pub fn parse(text: &str) -> Hosts {
-        let text = text.trim_start_matches('\u{feff}');
+        let bom = text.starts_with('\u{feff}');
+        let text = text.strip_prefix('\u{feff}').unwrap_or(text);
         let crlf = text.contains("\r\n");
         let trailing_newline = text.ends_with('\n') || text.is_empty();
         let lines = text
@@ -135,7 +140,7 @@ impl Hosts {
                 }
             })
             .collect();
-        Hosts { lines, crlf, trailing_newline }
+        Hosts { lines, bom, crlf, trailing_newline }
     }
 
     pub fn render(&self) -> String {
@@ -151,6 +156,9 @@ impl Hosts {
             .join(nl);
         if self.trailing_newline && !self.lines.is_empty() {
             out.push_str(nl);
+        }
+        if self.bom {
+            out.insert(0, '\u{feff}');
         }
         out
     }
@@ -227,35 +235,59 @@ pub fn valid_name(n: &str) -> bool {
         && n.parse::<IpAddr>().is_err()
 }
 
+/// First of the 256 private-use characters that stand for raw bytes.
+const RAW: u32 = 0x10FF00;
+
+/// Bytes to text without losing anything: UTF-8 stays as it is, and each
+/// byte that isn't UTF-8 becomes the character `RAW + byte`. A character
+/// already in that range is stored as its own four bytes the same way, so
+/// [`encode`] always gives the original bytes back.
+pub fn decode(bytes: &[u8]) -> String {
+    let raw = |b: u8| char::from_u32(RAW + b as u32).unwrap_or('\u{fffd}');
+    let mut out = String::with_capacity(bytes.len());
+    for chunk in bytes.utf8_chunks() {
+        for c in chunk.valid().chars() {
+            if c as u32 >= RAW {
+                out.extend(c.to_string().bytes().map(raw));
+            } else {
+                out.push(c);
+            }
+        }
+        out.extend(chunk.invalid().iter().map(|b| raw(*b)));
+    }
+    out
+}
+
+/// The reverse of [`decode`].
+pub fn encode(text: &str) -> Vec<u8> {
+    let mut out = Vec::with_capacity(text.len());
+    for c in text.chars() {
+        match (c as u32).checked_sub(RAW) {
+            Some(b) => out.push(b as u8),
+            None => out.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes()),
+        }
+    }
+    out
+}
+
 /// Reads and parses a hosts file.
 pub fn load(path: &Path) -> Result<(Hosts, String)> {
     let bytes = std::fs::read(path).with_context(|| t!("Couldn't read {}", "{} okunamadı", path.display()))?;
-    let text = String::from_utf8_lossy(&bytes).into_owned();
+    let text = decode(&bytes);
     Ok((Hosts::parse(&text), text))
 }
 
 /// Writes `content` to `path` safely: copies the original to
 /// [`backup_path`] once, writes a temporary file next to it, keeps the
 /// original permissions (Unix) and renames it into place.
+/// `content` is text from [`load`] / [`Hosts::render`]; bytes that weren't
+/// UTF-8 are written back as they were.
 pub fn save(path: &Path, content: &str) -> Result<()> {
-    // `load` decodes lossily; saving would turn non-UTF-8 bytes (e.g. a
-    // legacy code page comment) into U+FFFD, so refuse instead.
-    if let Ok(current) = std::fs::read(path) {
-        if std::str::from_utf8(&current).is_err() {
-            bail!(
-                "{}",
-                crate::ts(
-                    "The hosts file isn't UTF-8 text, so Asbrun won't change it (saving would damage some characters). Convert it to UTF-8 or edit it by hand.",
-                    "Hosts dosyası UTF-8 metin değil, bu yüzden Asbrun onu değiştirmeyecek (kaydetmek bazı karakterleri bozar). Dosyayı UTF-8'e dönüştürün ya da elle düzenleyin."
-                )
-            );
-        }
-    }
     let backup = backup_path(path);
     if !backup.exists() && path.exists() {
         std::fs::copy(path, &backup).with_context(|| t!("Couldn't save a copy of the original hosts file to {}", "Özgün hosts dosyasının kopyası {} konumuna kaydedilemedi", backup.display()))?;
     }
-    write_atomic(path, content.as_bytes())
+    write_atomic(path, &encode(content))
 }
 
 /// Puts the copy saved before Asbrun's first change back.
@@ -397,6 +429,27 @@ mod tests {
     }
 
     #[test]
+    fn other_encodings_survive_an_edit() {
+        // Windows-1254 comment ("Türkçe"), a UTF-8 BOM, CRLF, and a real
+        // character from the range used for raw bytes.
+        let mut bytes = b"\xef\xbb\xbf# T\xfcrk\xe7e notlar\r\n".to_vec();
+        bytes.extend_from_slice("127.0.0.1 localhost # \u{10FF41}\r\n10.0.0.5 nas.home # ofis \u{fe}\r\n".as_bytes());
+        // 'þ' above is UTF-8; this line has the raw byte 0xFE.
+        bytes.extend_from_slice(b"10.0.0.6 printer.home # \xfe\r\n");
+        let text = decode(&bytes);
+        assert_eq!(encode(&text), bytes, "decode/encode round trip");
+        let mut h = Hosts::parse(&text);
+        assert_eq!(encode(&h.render()), bytes, "parse/render round trip");
+        h.add("0.0.0.0", "ads.example.com").unwrap();
+        let (i, _) = *h.entries().iter().find(|(_, e)| e.names[0] == "printer.home").unwrap();
+        h.set_enabled(i, false).unwrap();
+        let out = encode(&h.render());
+        assert!(out.starts_with(b"\xef\xbb\xbf# T\xfcrk\xe7e notlar\r\n127.0.0.1 localhost # "));
+        assert!(out.ends_with(b"#asbrun-off 10.0.0.6\tprinter.home\t# \xfe\r\n0.0.0.0\tads.example.com\r\n"), "{}", String::from_utf8_lossy(&out));
+        assert!(out.windows(4).any(|w| w == "\u{10FF41}".as_bytes()));
+    }
+
+    #[test]
     fn names() {
         assert!(valid_name("a.example.com"));
         assert!(valid_name("my_host"));
@@ -418,6 +471,7 @@ mod system_file {
     fn real_file_round_trips() {
         let path = super::path();
         let (h, text) = super::load(&path).unwrap();
-        assert_eq!(h.render(), text.trim_start_matches('\u{feff}'));
+        assert!(h.render() == text, "render differs from the file");
+        assert!(super::encode(&text) == std::fs::read(&path).unwrap(), "bytes differ from the file");
     }
 }
