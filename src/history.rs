@@ -5,7 +5,11 @@
 //! - hourly download / upload byte totals per adapter, counted only while
 //!   Asbrun is open (no apps, sites or addresses);
 //! - the reports of checks and repairs the user ran (the same text as the
-//!   Activity log), except Wi-Fi scans, which list other people's networks.
+//!   Activity log), except Wi-Fi scans, which list other people's networks;
+//! - speed test results, with the connection type only (Ethernet, Wi-Fi).
+//!
+//! A file that can't be read is kept as `history.json.bad` and reported
+//! once ([`bad_file`]) until the user dismisses the notice.
 //!
 //! Everything older than 90 days is dropped. Turning it off deletes the file.
 //! Nothing here is ever sent anywhere.
@@ -182,6 +186,115 @@ impl Store {
     }
 }
 
+// ------------------------------------------------------------------ text reports (CLI)
+
+/// "2026-12-12T09:15:00" → "12-12 09:15".
+fn short_time(t: &str) -> String {
+    t.get(5..16).unwrap_or(t).replace('T', " ")
+}
+
+/// The last `n` checks and repairs, newest first.
+pub fn events_report(store: &Store, n: usize) -> String {
+    if store.events.is_empty() {
+        return crate::ts("No checks or repairs saved yet.", "Henüz kayıtlı kontrol veya onarım yok.").to_string();
+    }
+    let mut out = String::new();
+    for e in store.events.iter().rev().take(n) {
+        let mark = if e.ok { "✓" } else { "✗" };
+        out.push_str(&format!("{}  {mark} {}\n", short_time(&e.t), e.title));
+        if let Some(first) = e.detail.lines().find(|l| !l.trim().is_empty()) {
+            out.push_str(&format!("               {}\n", first.trim()));
+        }
+    }
+    out
+}
+
+/// Download and upload per day (or per hour for `days == 1`) and per adapter.
+pub fn usage_report(store: &Store, days: i64) -> String {
+    use crate::live::fmt_bytes;
+    let days = days.clamp(1, KEEP_DAYS);
+    let from = day(days - 1);
+    let mut rows: Vec<(String, u64, u64)> = Vec::new();
+    if days == 1 {
+        for (h, (rx, tx)) in store.by_hour(&from).iter().enumerate() {
+            if rx + tx > 0 {
+                rows.push((format!("{h:02}:00"), *rx, *tx));
+            }
+        }
+    } else {
+        let m = store.by_day(&from);
+        for i in (0..days).rev() {
+            let d = day(i);
+            let (rx, tx) = m.get(&d).copied().unwrap_or((0, 0));
+            rows.push((d, rx, tx));
+        }
+    }
+    let (rx, tx) = rows.iter().fold((0, 0), |a, r| (a.0 + r.1, a.1 + r.2));
+    let title = if days == 1 { crate::ts("Today", "Bugün").to_string() } else { crate::t!("Last {days} days", "Son {days} gün") };
+    let mut out = format!("{title}: {} (↓ {} · ↑ {})\n\n", fmt_bytes((rx + tx) as f64), fmt_bytes(rx as f64), fmt_bytes(tx as f64));
+    for (k, r, t) in &rows {
+        out.push_str(&format!("  {k:<10}  ↓ {:>10}  ↑ {:>10}\n", fmt_bytes(*r as f64), fmt_bytes(*t as f64)));
+    }
+    let adapters = store.by_adapter(&from);
+    if !adapters.is_empty() {
+        out.push_str(&format!("\n{}\n", crate::ts("By adapter:", "Bağdaştırıcıya göre:")));
+        for (a, r, t) in adapters {
+            out.push_str(&format!("  {a:<20}  ↓ {:>10}  ↑ {:>10}\n", fmt_bytes(r as f64), fmt_bytes(t as f64)));
+        }
+    }
+    out
+}
+
+/// Saved speed tests of the last 30 days: averages, the slowest hour and the list.
+pub fn speeds_report(store: &Store) -> String {
+    use crate::speedtest::{fmt_mbps, fmt_ms};
+    let from = day(29);
+    let mut v: Vec<Speed> = store.speeds.iter().filter(|s| s.t.as_str() >= from.as_str()).cloned().collect();
+    if v.is_empty() {
+        return crate::ts("No speed tests saved in the last 30 days.", "Son 30 günde kayıtlı hız testi yok.").to_string();
+    }
+    v.sort_by(|a, b| a.t.cmp(&b.t));
+    let name = |l: &str| match l {
+        "ethernet" => "Ethernet",
+        "wifi" => "Wi-Fi",
+        _ => crate::ts("Other", "Diğer"),
+    };
+    let dash = || "—".to_string();
+    let mut out = format!("{}\n", crate::ts("Last 30 days", "Son 30 gün"));
+    for link in ["ethernet", "wifi", "other"] {
+        if let Some((n, d, u, l)) = speed_average(&v, link) {
+            out.push_str(&crate::t!(
+                "  {:<9} {n} tests · average ↓ {} / ↑ {} Mbit/s · {}\n",
+                "  {:<9} {n} test · ortalama ↓ {} / ↑ {} Mbit/s · {}\n",
+                name(link),
+                fmt_mbps(d),
+                fmt_mbps(u),
+                fmt_ms(l)
+            ));
+        }
+    }
+    if let Some((h, drop)) = slowest_hour(&v) {
+        out.push_str(&crate::t!(
+            "  Slowest time of day: {h:02}:00, downloads {:.0}% slower\n",
+            "  En yavaş saat: {h:02}:00, indirme %{:.0} daha yavaş\n",
+            drop * 100.0
+        ));
+    }
+    out.push('\n');
+    for s in v.iter().rev() {
+        out.push_str(&format!(
+            "  {}  {:<9} ↓ {:>6} / ↑ {:>6} Mbit/s  {:>7}  {}\n",
+            short_time(&s.t),
+            name(&s.link),
+            s.down.map(fmt_mbps).unwrap_or_else(dash),
+            s.up.map(fmt_mbps).unwrap_or_else(dash),
+            s.latency.map(fmt_ms).unwrap_or_else(dash),
+            s.colo.clone().unwrap_or_default()
+        ));
+    }
+    out
+}
+
 // ------------------------------------------------------------------ the saved store
 
 static LOCK: Mutex<Option<Store>> = Mutex::new(None);
@@ -265,6 +378,41 @@ fn with<R>(f: impl FnOnce(&mut Store) -> R) -> R {
     f(s)
 }
 
+/// Where the history is saved (whether or not saving is on).
+pub fn file_path() -> Option<PathBuf> {
+    path()
+}
+
+const BAD_SEEN: &str = "history-bad-seen";
+
+/// Modified time of a file, as text, to tell one `.bad` file from the next.
+fn stamp(p: &std::path::Path) -> Option<String> {
+    let t = std::fs::metadata(p).ok()?.modified().ok()?;
+    Some(chrono::DateTime::<chrono::Local>::from(t).format("%Y-%m-%dT%H:%M:%S%.f").to_string())
+}
+
+/// `history.json.bad`, when an unreadable history file was moved aside and
+/// the user hasn't dismissed the notice for it yet.
+pub fn bad_file() -> Option<PathBuf> {
+    if MEMORY_ONLY.load(Ordering::Relaxed) {
+        return None;
+    }
+    // Reading the store moves a broken file aside first.
+    if enabled() {
+        with(|_| ());
+    }
+    let p = path()?.with_extension("json.bad");
+    let st = stamp(&p)?;
+    (crate::settings::read(BAD_SEEN).as_deref() != Some(st.as_str())).then_some(p)
+}
+
+/// Hides the notice for the current `.bad` file (the file itself is kept).
+pub fn dismiss_bad() {
+    if let Some(st) = path().and_then(|p| stamp(&p.with_extension("json.bad"))) {
+        crate::settings::write(BAD_SEEN, &st);
+    }
+}
+
 /// Reads the saved file. One that can't be parsed is moved aside to
 /// `history.json.bad` instead of being overwritten by the next save.
 fn load() -> Store {
@@ -319,12 +467,12 @@ pub fn add_event(kind: Kind, title: &str, ok: bool, detail: &str) {
     change(|s| s.events.push(Event { t: now_time(), kind, title: title.into(), ok, detail: detail.into() }));
 }
 
-/// Adds traffic to the current hour.
 /// Saves a finished speed test (only when saving is on).
 pub fn add_speed(speed: Speed) {
     change(|s| s.speeds.push(speed));
 }
 
+/// Adds traffic to the current hour.
 pub fn add_usage(adapter: &str, rx: u64, tx: u64) {
     let h = now_hour();
     change(|s| s.add_usage(&h, adapter, rx, tx));
@@ -484,6 +632,20 @@ mod tests {
         let (h, drop) = slowest_hour(&demo().speeds).unwrap();
         assert_eq!(h, 21);
         assert!(drop > 0.15 && drop < 0.4, "{drop}");
+    }
+
+    #[test]
+    fn text_reports() {
+        crate::i18n::set_lang(crate::Lang::En);
+        let d = demo();
+        let s = speeds_report(&d);
+        assert!(s.contains("Ethernet  9 tests") && s.contains("Slowest time of day: 21:00"), "{s}");
+        let u = usage_report(&d, 7);
+        assert!(u.starts_with("Last 7 days:") && u.contains("By adapter:") && u.contains("Ethernet"), "{u}");
+        assert_eq!(usage_report(&d, 7).lines().filter(|l| l.starts_with("  20")).count(), 7);
+        let e = events_report(&d, 2);
+        assert!(e.contains("DNS benchmark") && !e.contains("Quick repair"), "{e}");
+        assert!(speeds_report(&Store::default()).starts_with("No speed tests"));
     }
 
     #[test]

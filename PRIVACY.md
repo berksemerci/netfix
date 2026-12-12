@@ -16,8 +16,10 @@ explains what it does, and doesn't do, with your data.
 - **Privacy check:** reads your adapters, DNS servers, proxy and encrypted-DNS settings, and asks
   the system which adapter would carry traffic to a public address (a route lookup; nothing is
   sent). Nothing is saved.
-- **Firewall:** reads the firewall's state and its rules for incoming connections. It changes
-  nothing; nothing is saved.
+- **Firewall:** reads the firewall's state and its rules for incoming connections. It changes a
+  rule only when you confirm it, for one app at a time, and never the system's own rules: on
+  Windows the app's rules for incoming connections are turned off (not deleted), on macOS the app
+  is blocked or allowed. On Linux it changes nothing.
 - **Wi-Fi scan:** lists the networks around you, including names, signal and channels, so it can
   recommend a channel. The results are kept in memory, shown to you, and discarded when the app
   closes.
@@ -59,6 +61,10 @@ to `network-backup.json` in the same folder, so you can restore them. It contain
 settings (interface names, DNS server addresses, proxy server and bypass list). It is deleted
 when you restore it or choose *Forget backup*.
 
+When you turn off an app in the firewall on Windows, Asbrun writes the app's file name and the ids
+of the rules it turned off to `firewall-off.json` in the same folder, so it can turn exactly those
+back on. An entry is removed when you turn the app back on.
+
 Before its first change to the **hosts file**, Asbrun copies it to `hosts.asbrun-original` next to
 it (`C:\Windows\System32\drivers\etc` on Windows, `/etc` on macOS and Linux), so you can restore it
 from the Hosts file page. Delete that file to remove it; Asbrun never sends it anywhere.
@@ -76,7 +82,10 @@ saved history. Asbrun then keeps `history.json` in the same folder, with:
   any address.
 
 Entries older than 90 days are removed. *Delete history* empties the file; *Turn off* stops saving
-and deletes it. It never leaves your computer.
+and deletes it. It never leaves your computer. The command-line tool saves to the same file
+(`asbrun history on|off|clear`). If the file can't be read, it is kept as `history.json.bad` and a
+fresh one is started; Asbrun tells you once, and remembers that you dismissed the notice in a small
+`history-bad-seen` file.
 
 Versions before 0.8.0 used a `netfix` folder in the same place; Asbrun moves it to the new folder on first start.
 
@@ -143,7 +152,10 @@ Questions or concerns: open an issue at <https://github.com/berksemerci/netfix/i
   sorgu yapılmaz, hiçbir şey kaydedilmez.
 - Gizlilik kontrolü yalnızca bu bilgisayarın bağdaştırıcı, DNS, proxy ve şifreli DNS ayarlarını okur ve
   trafiği hangi bağdaştırıcının taşıyacağını sisteme sorar; hiçbir şey gönderilmez, kaydedilmez.
-- Güvenlik duvarı sayfası güvenlik duvarının durumunu ve gelen bağlantı kurallarını yalnızca okur,
-  hiçbir şeyi değiştirmez.
+- Güvenlik duvarı sayfası güvenlik duvarının durumunu ve gelen bağlantı kurallarını okur. Bir kuralı
+  yalnızca siz onaylayınca, tek uygulama için değiştirir; sistemin kendi kurallarına dokunmaz.
+  Windows'ta uygulamanın kuralları silinmez, devre dışı bırakılır ve yeniden açabilmek için kural
+  kimlikleri `firewall-off.json` dosyasına yazılır. macOS'te uygulama engellenir ya da izin verilir.
+  Linux'ta hiçbir şey değiştirilmez.
 - Bunun dışında günlük dosyası yazılmaz.
 - Sorular için: <https://github.com/berksemerci/netfix/issues>

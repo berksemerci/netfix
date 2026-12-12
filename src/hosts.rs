@@ -199,6 +199,52 @@ impl Hosts {
         Ok(())
     }
 
+    /// Line indexes of the entries (not the system's own) that have `name`.
+    fn with_name(&self, name: &str) -> Result<Vec<usize>> {
+        let name = name.trim().trim_end_matches('.');
+        let all: Vec<(usize, &Entry)> = self.entries().into_iter().filter(|(_, e)| e.names.iter().any(|n| n.eq_ignore_ascii_case(name))).collect();
+        if all.is_empty() {
+            bail!("{}", t!("{name} isn't in the hosts file.", "{name} hosts dosyasında yok."));
+        }
+        if all.iter().all(|(_, e)| e.is_system()) {
+            bail!("{}", crate::ts("System entries can't be changed.", "Sistem kayıtları değiştirilemez."));
+        }
+        Ok(all.into_iter().filter(|(_, e)| !e.is_system()).map(|(i, _)| i).collect())
+    }
+
+    /// Turns every entry with `name` on or off (the whole line, with any
+    /// other names on it). Returns how many lines changed.
+    pub fn set_enabled_name(&mut self, name: &str, on: bool) -> Result<usize> {
+        let mut n = 0;
+        for i in self.with_name(name)? {
+            if let Some(Line::Entry(e)) = self.lines.get(i) {
+                if e.enabled != on {
+                    n += 1;
+                }
+            }
+            self.set_enabled(i, on)?;
+        }
+        Ok(n)
+    }
+
+    /// Removes `name`: a line with only that name goes; on a line with
+    /// other names too, just the name is taken out. Returns how many lines
+    /// changed.
+    pub fn remove_name(&mut self, name: &str) -> Result<usize> {
+        let idx = self.with_name(name)?;
+        let name = name.trim().trim_end_matches('.');
+        for &i in idx.iter().rev() {
+            let e = self.entry_mut(i)?;
+            if e.names.len() == 1 {
+                self.lines.remove(i);
+            } else {
+                e.names.retain(|n| !n.eq_ignore_ascii_case(name));
+                e.raw = None;
+            }
+        }
+        Ok(idx.len())
+    }
+
     /// Adds `ip name` at the end. Fails on invalid input or when an entry
     /// that is on already has the name.
     pub fn add(&mut self, ip: &str, name: &str) -> Result<()> {
@@ -447,6 +493,21 @@ mod tests {
         assert!(out.starts_with(b"\xef\xbb\xbf# T\xfcrk\xe7e notlar\r\n127.0.0.1 localhost # "));
         assert!(out.ends_with(b"#asbrun-off 10.0.0.6\tprinter.home\t# \xfe\r\n0.0.0.0\tads.example.com\r\n"), "{}", String::from_utf8_lossy(&out));
         assert!(out.windows(4).any(|w| w == "\u{10FF41}".as_bytes()));
+    }
+
+    #[test]
+    fn edits_by_name() {
+        crate::i18n::set_lang(crate::Lang::En);
+        let mut h = Hosts::parse("127.0.0.1 localhost\n10.0.0.5 nas.home nas\n0.0.0.0 ads.example.com\n");
+        assert!(h.remove_name("localhost").is_err());
+        assert!(h.set_enabled_name("missing.example", false).is_err());
+        assert_eq!(h.set_enabled_name("ADS.example.com.", false).unwrap(), 1);
+        assert_eq!(h.set_enabled_name("ads.example.com", false).unwrap(), 0);
+        assert_eq!(h.remove_name("nas").unwrap(), 1);
+        assert_eq!(h.render(), "127.0.0.1 localhost\n10.0.0.5\tnas.home\n#asbrun-off 0.0.0.0\tads.example.com\n");
+        assert_eq!(h.set_enabled_name("ads.example.com", true).unwrap(), 1);
+        assert_eq!(h.remove_name("ads.example.com").unwrap(), 1);
+        assert_eq!(h.render(), "127.0.0.1 localhost\n10.0.0.5\tnas.home\n");
     }
 
     #[test]

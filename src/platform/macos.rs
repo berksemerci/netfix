@@ -683,6 +683,24 @@ pub fn firewall() -> Result<crate::firewall::Status> {
     Ok(crate::firewall::parse_socketfilterfw(&state, &apps))
 }
 
+/// Blocks incoming connections to one app (its full path, as the
+/// application firewall lists it).
+pub fn firewall_app_off(app: &str) -> Result<Vec<String>> {
+    if !app.starts_with('/') {
+        bail!("{}", crate::t!("'{app}' is not an app path.", "'{app}' bir uygulama yolu değil."));
+    }
+    run("/usr/libexec/ApplicationFirewall/socketfilterfw", &["--blockapp", app])?;
+    Ok(vec![app.to_string()])
+}
+
+/// Allows incoming connections to one app again.
+pub fn firewall_app_on(app: &str, _ids: &[String]) -> Result<()> {
+    if !app.starts_with('/') {
+        bail!("{}", crate::t!("'{app}' is not an app path.", "'{app}' bir uygulama yolu değil."));
+    }
+    run("/usr/libexec/ApplicationFirewall/socketfilterfw", &["--unblockapp", app]).map(|_| ())
+}
+
 /// Which adapter carries internet traffic (a route lookup for public
 /// addresses, nothing is sent). Encrypted DNS profiles aren't read.
 pub fn privacy_routes() -> Result<crate::privacy::Routes> {

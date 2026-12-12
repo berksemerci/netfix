@@ -917,6 +917,7 @@ fn SpeedHistory() -> Element {
     if !history::enabled() {
         return rsx! {
             div { class: "content",
+                BadHistoryNotice {}
                 HistoryOff { what: ts("Speed test history is off", "Hız testi geçmişi kapalı").to_string() }
             }
         };
@@ -928,6 +929,7 @@ fn SpeedHistory() -> Element {
     if speeds.is_empty() {
         return rsx! {
             div { class: "content",
+                BadHistoryNotice {}
                 div { class: "empty",
                     Icon { name: "gauge", color: p.faint.to_string(), size: 30 }
                     div { class: "t", {ts("No speed tests saved yet", "Henüz kayıtlı hız testi yok")} }
@@ -971,6 +973,7 @@ fn SpeedHistory() -> Element {
     let dash = || "—".to_string();
     rsx! {
         div { class: "content",
+            BadHistoryNotice {}
             div { class: "stats speedlist",
                 for link in ["ethernet", "wifi"] {
                     div { key: "{link}", class: "stat",
@@ -1319,21 +1322,47 @@ fn FirewallPage() -> Element {
     let mut loading = use_signal(|| false);
     let mut at = use_signal(|| None::<String>);
     let mut tab = use_signal(|| 0usize);
+    // App waiting for "turn off?" / "block?" to be confirmed (its target).
+    // Debug builds: ASBRUN_DEV_CONFIRM=1 opens the question for node.exe (screenshots).
+    let mut confirm = use_signal(|| (crate::app::screenshot_mode() && crate::app::dev_flag("ASBRUN_DEV_CONFIRM")).then(|| "node.exe".to_string()));
+    let mut working = use_signal(|| false);
+    let mut off_list = use_signal(Vec::<fw::Off>::new);
+    let demo = crate::app::screenshot_mode();
     let load = move || {
         if loading() {
             return;
         }
         loading.set(true);
         spawn(async move {
-            let demo = crate::app::screenshot_mode();
             let got = crate::worker::blocking(move || if demo { Ok(fw::demo()) } else { fw::read().map_err(|e| format!("{e:#}")) }).await.and_then(|r| r);
             data.set(Some(got));
+            off_list.set(if demo { fw::demo_off() } else { fw::turned_off() });
             at.set(Some(crate::app::now()));
             loading.set(false);
         });
     };
     use_hook(load);
+    // Turns an app off (on = false) or back on, logs it and re-reads the rules.
+    let change = move |target: String, on: bool| {
+        confirm.set(None);
+        if demo || working() || ui.is_busy() {
+            return;
+        }
+        working.set(true);
+        let name = fw::target_name(&target);
+        let title = if on { t!("Firewall: turn on {name}", "Güvenlik duvarı: {name} aç") } else { t!("Firewall: turn off {name}", "Güvenlik duvarı: {name} kapat") };
+        spawn(async move {
+            let res = crate::worker::blocking(move || if on { fw::turn_on(&target) } else { fw::turn_off(&target) }.map_err(|e| format!("{e:#}"))).await.and_then(|r| r);
+            working.set(false);
+            let ok = res.is_ok();
+            ui.push_log(asbrun::history::Kind::Repair, title.clone(), ok, res.unwrap_or_else(|e| e));
+            ui.notify(ok, if ok { t!("{title}: done.", "{title} tamamlandı.") } else { t!("{title} failed.", "{title} başarısız oldu.") });
+            let mut l = load;
+            l();
+        });
+    };
     let allow = tab() == 0;
+    let mac = cfg!(target_os = "macos");
     rsx! {
         Head {
             title: ts("Firewall", "Güvenlik duvarı").to_string(),
@@ -1397,22 +1426,77 @@ fn FirewallPage() -> Element {
                             } else {
                                 div { class: "group fwlist",
                                     for g in groups {
-                                        div { key: "{g.name}", class: "row",
-                                            span { class: "grow ell", "{g.name}" }
-                                            span { class: "val ell", style: "max-width:300px", {g.detail()} }
-                                            span { class: "tag line",
-                                                {if !g.system { ts("app", "uygulama") } else if cfg!(windows) { "Windows" } else { ts("system", "sistem") }}
+                                        if let (Some(tg), true) = (g.target.clone().filter(|t| confirm().as_deref() == Some(t.as_str())), fw::CAN_CHANGE) {
+                                            div { key: "{g.name}", class: "row", style: "flex-direction:column;align-items:stretch;gap:4px;padding-top:10px;padding-bottom:10px",
+                                                div { style: "display:flex;align-items:center;gap:8px",
+                                                    span { class: "grow",
+                                                        {match (mac, allow) {
+                                                            (true, true) => t!("Block incoming connections to {}?", "{} uygulamasına gelen bağlantılar engellensin mi?", g.name),
+                                                            (true, false) => t!("Allow incoming connections to {} again?", "{} uygulamasına gelen bağlantılara yeniden izin verilsin mi?", g.name),
+                                                            _ => t!("Turn off incoming connections to {}?", "{} gelen bağlantı izni kapatılsın mı?", g.name),
+                                                        }}
+                                                    }
+                                                    button { class: "btn sm ghost", onclick: move |_| confirm.set(None), {ts("Cancel", "Vazgeç")} }
+                                                    button { class: "btn sm pri", onclick: { let tg = tg.clone(); move |_| { let mut c = change; c(tg.clone(), !allow) } },
+                                                        {match (mac, allow) { (true, true) => ts("Block", "Engelle"), (true, false) => ts("Allow", "İzin ver"), _ => ts("Turn off", "Kapat") }}
+                                                    }
+                                                }
+                                                if allow {
+                                                    span { class: "note",
+                                                        {if mac {
+                                                            t!("Other devices won't be able to connect to {}. You can allow it again any time.", "Diğer cihazlar {} uygulamasına bağlanamaz. İstediğiniz zaman yeniden izin verebilirsiniz.", g.name)
+                                                        } else {
+                                                            t!("The rules aren't deleted, only turned off. Other devices won't be able to connect to {}. You can turn them back on any time.", "Kurallar silinmez, yalnızca devre dışı bırakılır. Diğer cihazlar {} uygulamasına bağlanamaz. İstediğiniz zaman yeniden açabilirsiniz.", g.name)
+                                                        }}
+                                                    }
+                                                }
                                             }
+                                        } else {
+                                            div { key: "{g.name}", class: "row",
+                                                span { class: "grow ell", "{g.name}" }
+                                                span { class: "val ell", style: "max-width:300px", {g.detail()} }
+                                                span { class: "tag line",
+                                                    {if !g.system { ts("app", "uygulama") } else if cfg!(windows) { "Windows" } else { ts("system", "sistem") }}
+                                                }
+                                                if fw::CAN_CHANGE && (allow || mac) {
+                                                    if let Some(tg) = g.target.clone() {
+                                                        button { class: btn("btn sm", working()), style: "flex:none", onclick: move |_| confirm.set(Some(tg.clone())),
+                                                            {match (mac, allow) { (true, true) => ts("Block", "Engelle"), (true, false) => ts("Allow", "İzin ver"), _ => ts("Turn off", "Kapat") }}
+                                                        }
+                                                    } else {
+                                                        span { style: "width:62px;flex:none" }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            if !off_list().is_empty() {
+                                div { class: "cap", style: "margin:4px 0 0 4px", {t!("Turned off by Asbrun ({})", "Asbrun'un kapattıkları ({})", off_list().len())} }
+                                div { class: "group fwlist",
+                                    for o in off_list() {
+                                        div { key: "{o.app}", class: "row",
+                                            span { class: "grow ell", style: "color:{p.faint}", "{o.app}" }
+                                            span { class: "val", {ts("off", "kapalı")} }
+                                            button { class: btn("btn sm", working()), style: "flex:none", onclick: { let a = o.app.clone(); move |_| { let mut c = change; c(a.clone(), true) } }, {ts("Turn back on", "Yeniden aç")} }
                                         }
                                     }
                                 }
                             }
                         }
                         p { class: "note",
-                            {ts(
-                                "Read-only: Asbrun only reads the firewall's settings and rules, and changes nothing. Only enabled rules for incoming connections on the network in use are listed, merged per app; outgoing rules are left out because outgoing traffic is usually allowed.",
-                                "Yalnızca okur: Asbrun güvenlik duvarının ayarlarını ve kurallarını okur, hiçbir şeyi değiştirmez. Yalnızca kullanılan ağda gelen bağlantılar için etkin kurallar, uygulama başına birleştirilerek listelenir; giden trafiğe genellikle izin verildiğinden giden kurallar gösterilmez.",
-                            )}
+                            {if fw::CAN_CHANGE {
+                                ts(
+                                    "Asbrun changes a rule only when you confirm it, one app at a time, and never the system's own rules. Only enabled rules for incoming connections on the network in use are listed, merged per app; outgoing rules are left out because outgoing traffic is usually allowed.",
+                                    "Asbrun bir kuralı yalnızca siz onaylayınca, her seferinde tek uygulama için değiştirir; sistemin kendi kurallarına dokunmaz. Yalnızca kullanılan ağda gelen bağlantılar için etkin kurallar, uygulama başına birleştirilerek listelenir; giden trafiğe genellikle izin verildiğinden giden kurallar gösterilmez.",
+                                )
+                            } else {
+                                ts(
+                                    "Read-only: Asbrun doesn't change ufw or firewalld rules; use your firewall tool, for example `sudo ufw deny <port>`. Only enabled rules for incoming connections are listed.",
+                                    "Yalnızca okur: Asbrun ufw veya firewalld kurallarını değiştirmez; güvenlik duvarı aracınızı kullanın, örneğin `sudo ufw deny <port>`. Yalnızca gelen bağlantılar için etkin kurallar listelenir.",
+                                )
+                            }}
                         }
                     }
                 }
@@ -1587,6 +1671,30 @@ fn HistoryOff(what: String) -> Element {
 }
 
 /// "Turn off" / "Delete history" with an inline confirmation.
+/// Shown when an unreadable history file was moved aside, until dismissed.
+#[component]
+fn BadHistoryNotice() -> Element {
+    let ui = use_ui();
+    let _ = ui.history_rev.read();
+    // Debug builds: ASBRUN_DEV_BAD=1 shows the notice (screenshots).
+    let demo = crate::app::screenshot_mode();
+    let file = if demo { crate::app::dev_flag("ASBRUN_DEV_BAD").then(|| std::path::PathBuf::from("history.json.bad")) } else { asbrun::history::bad_file() };
+    let Some(file) = file else { return rsx! {} };
+    let folder = file.parent().map(|d| d.display().to_string()).unwrap_or_default();
+    rsx! {
+        div { class: "band soft", style: "flex-shrink:0",
+            div { class: "grow",
+                div { class: "t", {ts("Saved history couldn't be read, so it started fresh", "Kayıtlı geçmiş okunamadı, yeniden başlatıldı")} }
+                div { class: "d", {ts("The old file wasn't deleted; it's kept as history.json.bad in the same folder.", "Bozuk dosya silinmedi; history.json.bad adıyla aynı klasörde duruyor.")} }
+            }
+            if !demo {
+                button { class: "btn sm", onclick: move |_| { if let Err(e) = asbrun::open_url(&folder) { ui.notify(false, format!("{e:#}")); } }, {ts("Open folder", "Klasörü aç")} }
+            }
+            button { class: "btn sm", onclick: move |_| { if !demo { asbrun::history::dismiss_bad(); } let mut r = ui.history_rev; *r.write() += 1; }, {ts("OK", "Tamam")} }
+        }
+    }
+}
+
 #[component]
 fn HistoryControls() -> Element {
     let ui = use_ui();
@@ -1684,6 +1792,7 @@ fn UsagePage() -> Element {
             }
         }
         div { class: "content",
+            BadHistoryNotice {}
             if !on {
                 HistoryOff { what: ts("Usage history is off", "Kullanım geçmişi kapalı").to_string() }
             } else {
@@ -1768,6 +1877,7 @@ fn HistoryPage() -> Element {
             }
         }
         div { class: "content",
+            BadHistoryNotice {}
             if !on {
                 HistoryOff { what: ts("History is off", "Geçmiş kapalı").to_string() }
             } else {

@@ -1408,6 +1408,83 @@ ConvertTo-Json -InputObject ([ordered]@{ cur = $cur; net = [string]$net; profile
     crate::firewall::parse_windows_json(&out).ok_or_else(|| anyhow::anyhow!("{}", crate::ts("Couldn't read the Windows Firewall settings.", "Windows Güvenlik Duvarı ayarları okunamadı.")))
 }
 
+/// A PowerShell single-quoted string literal.
+fn ps_quote(s: &str) -> String {
+    format!("'{}'", s.replace('\'', "''"))
+}
+
+/// Runs a firewall script that prints `{"ok":[ids]}` or `{"err":"..."}`.
+fn firewall_script(body: &str) -> Result<Vec<String>> {
+    let script = format!(
+        "$ErrorActionPreference = 'Stop'\n[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false\ntry {{\n{body}\n}} catch {{ ConvertTo-Json -InputObject ([ordered]@{{ err = [string]$_.Exception.Message }}) -Compress }}"
+    );
+    let out = run("powershell", &["-NoProfile", "-NonInteractive", "-Command", &script])?;
+    #[derive(serde::Deserialize)]
+    struct Reply {
+        ok: Option<serde_json::Value>,
+        err: Option<String>,
+    }
+    let r: Reply = serde_json::from_str(out.trim().trim_start_matches('\u{feff}')).map_err(|_| anyhow::anyhow!("{}", out.trim()))?;
+    if let Some(e) = r.err {
+        bail!("{e}");
+    }
+    Ok(match r.ok {
+        Some(serde_json::Value::Array(a)) => a.into_iter().filter_map(|v| v.as_str().map(str::to_string)).collect(),
+        Some(serde_json::Value::String(s)) => vec![s],
+        _ => Vec::new(),
+    })
+}
+
+/// Turns off the enabled inbound "allow" rules of one app (by program file
+/// name, e.g. `node.exe`) that apply to the network in use. Rules for
+/// programs in the Windows folder are never touched. Returns the rules'
+/// ids, so [`firewall_app_on`] can turn exactly those back on.
+pub fn firewall_app_off(app: &str) -> Result<Vec<String>> {
+    if app.is_empty() || app.chars().any(|c| c.is_control() || matches!(c, '\\' | '/')) {
+        bail!("{}", crate::t!("'{app}' is not a program file name.", "'{app}' bir program dosyası adı değil."));
+    }
+    let body = format!(
+        r#"$app = {app}
+$cur = [int](New-Object -ComObject HNetCfg.FwPolicy2).CurrentProfileTypes
+$prog = @{{}}
+foreach ($f in @(Get-NetFirewallApplicationFilter -All)) {{ $prog[[string]$f.InstanceID] = [string]$f.Program }}
+$ids = @(foreach ($r in @(Get-NetFirewallRule -Direction Inbound -Enabled True -Action Allow)) {{
+  $p = $prog[[string]$r.Name]
+  if (-not $p -or $p -eq 'Any' -or $p -eq 'System') {{ continue }}
+  $x = [Environment]::ExpandEnvironmentVariables($p)
+  if ($x.StartsWith($env:SystemRoot + '', [StringComparison]::OrdinalIgnoreCase)) {{ continue }}
+  if ([IO.Path]::GetFileName($x) -ine $app) {{ continue }}
+  $pr = [int]$r.Profile
+  if ($pr -ne 0 -and ($pr -band $cur) -eq 0) {{ continue }}
+  [string]$r.Name
+}})
+if ($ids.Count -gt 0) {{ Disable-NetFirewallRule -Name $ids }}
+ConvertTo-Json -InputObject ([ordered]@{{ ok = $ids }}) -Compress"#,
+        app = ps_quote(app)
+    );
+    let ids = firewall_script(&body)?;
+    if ids.is_empty() {
+        bail!("{}", crate::t!("No incoming-connection rule of {app} can be turned off here.", "{app} için burada kapatılabilecek bir gelen bağlantı kuralı yok."));
+    }
+    Ok(ids)
+}
+
+/// Turns the rules [`firewall_app_off`] turned off back on. Rules that no
+/// longer exist are skipped.
+pub fn firewall_app_on(_app: &str, ids: &[String]) -> Result<()> {
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let list = ids.iter().map(|i| ps_quote(i)).collect::<Vec<_>>().join(",");
+    let body = format!(
+        r#"$ids = @({list})
+$have = @(foreach ($i in $ids) {{ Get-NetFirewallRule -Name $i -ErrorAction SilentlyContinue | ForEach-Object {{ [string]$_.Name }} }})
+if ($have.Count -gt 0) {{ Enable-NetFirewallRule -Name $have }}
+ConvertTo-Json -InputObject ([ordered]@{{ ok = $have }}) -Compress"#
+    );
+    firewall_script(&body).map(|_| ())
+}
+
 /// Which adapter carries internet traffic (a route lookup for public
 /// addresses, nothing is sent) and whether encrypted DNS is on (read-only).
 pub fn privacy_routes() -> Result<crate::privacy::Routes> {

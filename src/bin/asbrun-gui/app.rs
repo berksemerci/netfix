@@ -694,16 +694,7 @@ impl Ui {
             } else {
                 let res = asbrun::speedtest::run(&cancel, &mut |r| lock().0 = r.clone()).map_err(|e| format!("{e:#}"));
                 if let (Ok(r), false) = (res.as_ref(), cancel.load(std::sync::atomic::Ordering::Relaxed)) {
-                    // Only the connection type is saved, and only if history is on.
-                    asbrun::history::add_speed(asbrun::history::Speed {
-                        t: asbrun::history::now_time(),
-                        link: link_kind().into(),
-                        down: r.download_bps(),
-                        up: r.upload_bps(),
-                        latency: r.latency_ms(),
-                        jitter: r.jitter_ms(),
-                        colo: r.colo.clone(),
-                    });
+                    asbrun::speedtest::save_to_history(r);
                 }
                 res
             };
@@ -938,16 +929,6 @@ fn probe_log(kind: ProbeKind, r: &ProbeRun) -> (String, bool, String) {
 }
 
 /// Screenshot mode: sample results instead of real packets.
-/// "ethernet", "wifi" or "other": the type of the adapter carrying internet traffic.
-fn link_kind() -> &'static str {
-    use asbrun::adapters::Kind;
-    match asbrun::adapters::read().ok().and_then(|l| l.into_iter().find(|a| a.in_use())).map(|a| a.kind) {
-        Some(Kind::Ethernet) => "ethernet",
-        Some(Kind::Wifi) => "wifi",
-        _ => "other",
-    }
-}
-
 /// Screenshots: plays the sample results in a couple of seconds.
 fn demo_speed(cancel: &std::sync::atomic::AtomicBool, emit: &mut dyn FnMut(&asbrun::speedtest::Results)) {
     use asbrun::speedtest::{Phase, Results};

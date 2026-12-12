@@ -1057,6 +1057,26 @@ pub fn firewall() -> Result<crate::firewall::Status> {
     Ok(crate::firewall::Status { backend: String::new(), profiles: Vec::new(), network: None, rules: Vec::new() })
 }
 
+fn firewall_read_only() -> anyhow::Error {
+    anyhow::anyhow!(
+        "{}",
+        crate::ts(
+            "Asbrun doesn't change ufw or firewalld rules. Use your firewall tool, for example `sudo ufw deny <port>` or `sudo ufw delete <rule number>`.",
+            "Asbrun ufw veya firewalld kurallarını değiştirmez. Güvenlik duvarı aracınızı kullanın, örneğin `sudo ufw deny <port>` ya da `sudo ufw delete <kural numarası>`."
+        )
+    )
+}
+
+/// Not supported: Linux firewall rules stay read-only.
+pub fn firewall_app_off(_app: &str) -> Result<Vec<String>> {
+    Err(firewall_read_only())
+}
+
+/// Not supported: Linux firewall rules stay read-only.
+pub fn firewall_app_on(_app: &str, _ids: &[String]) -> Result<()> {
+    Err(firewall_read_only())
+}
+
 /// Which adapter carries internet traffic (a route lookup for public
 /// addresses, nothing is sent) and whether DNS over TLS is on (read-only).
 pub fn privacy_routes() -> Result<crate::privacy::Routes> {

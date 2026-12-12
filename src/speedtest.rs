@@ -607,6 +607,31 @@ pub fn demo() -> Results {
     r
 }
 
+
+/// Saves a finished test to History, if saving is on. Only the connection
+/// type of the adapter carrying internet traffic is kept ("ethernet",
+/// "wifi" or "other"), never the network name or an address.
+pub fn save_to_history(r: &Results) {
+    if !crate::history::enabled() {
+        return;
+    }
+    use crate::adapters::Kind;
+    let link = match crate::adapters::read().ok().and_then(|l| l.into_iter().find(|a| a.in_use())).map(|a| a.kind) {
+        Some(Kind::Ethernet) => "ethernet",
+        Some(Kind::Wifi) => "wifi",
+        _ => "other",
+    };
+    crate::history::add_speed(crate::history::Speed {
+        t: crate::history::now_time(),
+        link: link.into(),
+        down: r.download_bps(),
+        up: r.upload_bps(),
+        latency: r.latency_ms(),
+        jitter: r.jitter_ms(),
+        colo: r.colo.clone(),
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

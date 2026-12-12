@@ -18,6 +18,8 @@
 //! pub fn ethernet_links() -> anyhow::Result<Vec<crate::ethernet::Link>>; // wired adapters, counters
 //! pub fn connections() -> anyhow::Result<Vec<crate::connections::Conn>>; // sockets with their apps
 //! pub fn firewall() -> anyhow::Result<crate::firewall::Status>; // firewall state, inbound rules
+//! pub fn firewall_app_off(app: &str) -> anyhow::Result<Vec<String>>; // stop an app's incoming connections; ids to undo
+//! pub fn firewall_app_on(app: &str, ids: &[String]) -> anyhow::Result<()>; // undo firewall_app_off
 //! pub fn privacy_routes() -> anyhow::Result<crate::privacy::Routes>; // internet route per family, encrypted DNS
 //! ```
 //! Returned `String` is a human-readable log of what was done.

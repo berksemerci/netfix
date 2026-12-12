@@ -46,7 +46,7 @@ manage the system proxy and find the clearest Wi-Fi channel for your router.
 | 🚀 **Speed test** | Download, upload, latency, jitter and latency under load, measured on Cloudflare's network with the method of Cloudflare's open-source speed test, plus ratings for video streaming, online gaming and video calls. With saved history on, a History tab compares Ethernet and Wi-Fi over 30 days and finds the slowest time of day. Runs only when you start it; the results aren't sent anywhere. |
 | 🏓 **Ping & traceroute** | Delay, jitter and lost packets to any host (IPv4 or IPv6), and every router on the way there, explained in plain words. |
 | 🕵️ **Privacy check** | Spots DNS or IPv6 going around your VPN, and shows who can see your lookups, encrypted DNS and proxy. Checked on this computer; nothing is sent. |
-| 🧱 **Firewall** | Whether the firewall is on for the network in use, per profile, and which apps it lets in, merged per app. Read-only. |
+| 🧱 **Firewall** | Whether the firewall is on for the network in use, per profile, and which apps it lets in, merged per app. Turn an app's incoming connections off and back on (Windows, macOS), after a confirmation; the system's own rules are never touched. |
 | 🧭 **Apps & connections** | Which apps have connections open, to which address and port (internet or local network), and which apps wait for connections. Read-only, no lookups. |
 | 📊 **Usage** | Download and upload per day or hour and per adapter. Off until you turn it on; then saved on this computer only, for 90 days. |
 | 🗂️ **History** | Past checks and repairs grouped by day, each with its full report. Saved only when you turn on history. |
@@ -176,6 +176,8 @@ $ sudo asbrun wifi
 • Switch your router to channel 1 (Light, 3 overlapping network(s)) for a stronger, more stable connection.
 ```
 
+Everything the app does is also a command. Commands that change the hosts file, the firewall or History ask before they do; add `--yes` (`-y`) to skip the question in scripts.
+
 | Command | Description |
 |---|---|
 | `asbrun flush` | Flush the DNS cache |
@@ -186,18 +188,23 @@ $ sudo asbrun wifi
 | `asbrun proxy-set <host> <port> [--bypass "localhost,127.0.0.1"]` | Set the system proxy |
 | `asbrun proxy-clear` | Remove the system proxy |
 | `asbrun status` | Show the network status |
+| `asbrun check [--fix]` | Smart repair: check the connection step by step and suggest fixes; `--fix` offers to run them |
 | `asbrun wifi` | Scan Wi-Fi and recommend the clearest channel |
 | `asbrun ping <host> [-n 20]` | Ping a host: delay, jitter, lost packets (no admin rights needed) |
-| `asbrun speed` | Measure download, upload and latency with Cloudflare's speed test; uses about 20 MB to 1.3 GB of data (no admin rights needed) |
+| `asbrun speed [--history]` | Measure download, upload and latency with Cloudflare's speed test; uses about 20 MB to 1.3 GB of data (no admin rights needed). `--history` shows saved tests |
 | `asbrun dns-bench` | Compare your DNS server with Google, Cloudflare and OpenDNS (no admin rights needed) |
 | `asbrun trace <host>` | Show the path (hops) to a host (no admin rights needed) |
 | `asbrun privacy` | Check what your DNS, VPN, proxy and IPv6 settings reveal, on this computer only |
-| `asbrun firewall` | Whether the firewall is on for the network in use, and which incoming connections it allows (read-only) |
+| `asbrun firewall` | Whether the firewall is on for the network in use, and which incoming connections it allows |
+| `asbrun firewall off <app>` · `asbrun firewall on <app>` | Stop or allow incoming connections to one app (Windows, macOS) |
 | `asbrun connections [--listening]` | Apps with open connections and where they connect, or apps waiting for connections |
 | `asbrun live` | Download and upload speed of the adapter in use, every second (no admin rights needed) |
 | `asbrun ethernet [--watch]` | Check the Ethernet cable: speed, duplex, error counters (no admin rights needed) |
 | `asbrun devices` | List devices your computer has seen on the local network (no scan, no admin rights needed) |
-| `asbrun hosts` | List the hosts file entries (edit them in the app) |
+| `asbrun hosts` | List the hosts file entries |
+| `asbrun hosts add <ip> <name>` · `remove <name>` · `off <name>` · `on <name>` · `restore` | Change the hosts file (an original copy is saved first) |
+| `asbrun history` · `history on` · `history off` · `history clear` | Show saved checks and repairs, or turn saving on or off (no admin rights needed) |
+| `asbrun usage [--days 7]` | Data per day (or per hour with `--days 1`) and per adapter, from saved history |
 | `asbrun adapters [--all]` | List network adapters: addresses, MAC, MTU, gateway, DNS (read-only, no admin rights needed) |
 | `asbrun backup` | Show the saved backup of your original DNS/proxy settings |
 | `asbrun restore` | Restore the DNS/proxy settings you had before Asbrun changed them |

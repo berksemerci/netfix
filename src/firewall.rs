@@ -1,7 +1,15 @@
 //! Firewall overview (Configure › Firewall, `asbrun firewall`).
 //!
-//! Read-only: whether the firewall is on for the network in use and which
-//! enabled inbound rules apply to it. Nothing is changed, nothing is sent.
+//! Whether the firewall is on for the network in use and which enabled
+//! inbound rules apply to it. Nothing is sent anywhere.
+//!
+//! Changing (only when the user asks, for one app at a time, never the
+//! system's own rules):
+//! - Windows: an app's inbound "allow" rules are turned off (not deleted);
+//!   their ids are kept in `firewall-off.json` in the config folder so
+//!   exactly those can be turned back on.
+//! - macOS: an app is switched between allowed and blocked.
+//! - Linux: read-only; the user is pointed to their firewall tool.
 //! - Windows: the Windows Firewall COM API (HNetCfg.FwPolicy2).
 //! - macOS: the application firewall (socketfilterfw).
 //! - Linux: ufw or firewalld, when installed.
@@ -43,6 +51,10 @@ pub struct Rule {
     pub allow: bool,
     /// Comes with the operating system.
     pub system: bool,
+    /// What [`turn_off`] / [`turn_on`] take for this rule's app: the
+    /// program file name (Windows) or app path (macOS). `None` for system
+    /// rules and rules that aren't for one app.
+    pub target: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -131,6 +143,8 @@ pub struct Group {
     pub ports: Vec<String>,
     pub local_only: bool,
     pub system: bool,
+    /// See [`Rule::target`]; `None` when the group can't be changed.
+    pub target: Option<String>,
 }
 
 impl Group {
@@ -181,7 +195,7 @@ pub fn groups(rules: &[Rule], allow: bool) -> Vec<Group> {
     let mut m: BTreeMap<String, Group> = BTreeMap::new();
     for r in rules.iter().filter(|r| r.allow == allow) {
         let name = r.app.clone().unwrap_or_else(|| clean_name(&r.name));
-        let g = m.entry(name.to_lowercase()).or_insert_with(|| Group { name: name.clone(), protocols: Vec::new(), ports: Vec::new(), local_only: true, system: r.system });
+        let g = m.entry(name.to_lowercase()).or_insert_with(|| Group { name: name.clone(), protocols: Vec::new(), ports: Vec::new(), local_only: true, system: r.system, target: r.target.clone() });
         if !g.protocols.contains(&r.protocol) {
             g.protocols.push(r.protocol.clone());
         }
@@ -190,10 +204,16 @@ pub fn groups(rules: &[Rule], allow: bool) -> Vec<Group> {
         }
         g.local_only &= r.local_only;
         g.system &= r.system;
+        if g.target.is_none() {
+            g.target = r.target.clone();
+        }
     }
     let mut v: Vec<Group> = m.into_values().collect();
     for g in &mut v {
         g.protocols.sort();
+        if g.system {
+            g.target = None;
+        }
     }
     // Apps first, then the system's own.
     v.sort_by_key(|g| (g.system, g.name.to_lowercase()));
@@ -226,6 +246,115 @@ pub fn report(s: &Status) -> String {
 /// Reads the firewall state (read-only).
 pub fn read() -> anyhow::Result<Status> {
     crate::platform::firewall()
+}
+
+// ------------------------------------------------------------------ changing
+
+/// Apps can be turned off and on here (Windows, macOS).
+pub const CAN_CHANGE: bool = cfg!(any(target_os = "windows", target_os = "macos"));
+
+/// An app whose incoming connections Asbrun turned off (Windows).
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Off {
+    /// Program file name, e.g. "node.exe".
+    pub app: String,
+    /// Firewall rule ids that were turned off.
+    pub ids: Vec<String>,
+    /// Local time, "YYYY-MM-DDTHH:MM:SS".
+    pub at: String,
+}
+
+const OFF_FILE: &str = "firewall-off.json";
+
+/// Apps Asbrun turned off and that can be turned back on (Windows).
+pub fn turned_off() -> Vec<Off> {
+    crate::settings::read(OFF_FILE).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+}
+
+fn save_off(list: &[Off]) {
+    if let Ok(t) = serde_json::to_string_pretty(list) {
+        crate::settings::write(OFF_FILE, &t);
+    }
+}
+
+/// Sample "turned off" list for screenshots.
+pub fn demo_off() -> Vec<Off> {
+    vec![Off { app: "steam.exe".into(), ids: vec!["{demo}".into()], at: String::new() }]
+}
+
+/// Display name of a target ("/Applications/Spotify.app" → "Spotify").
+pub fn target_name(target: &str) -> String {
+    let n = target.rsplit(['/', '\\']).next().unwrap_or(target);
+    n.trim_end_matches(".app").to_string()
+}
+
+/// Stops incoming connections to one app (see [`Rule::target`]). Returns a
+/// line for the log.
+pub fn turn_off(target: &str) -> anyhow::Result<String> {
+    let ids = crate::platform::firewall_app_off(target)?;
+    let name = target_name(target);
+    if cfg!(target_os = "windows") {
+        let mut list = turned_off();
+        match list.iter_mut().find(|o| o.app.eq_ignore_ascii_case(target)) {
+            Some(o) => {
+                for id in &ids {
+                    if !o.ids.contains(id) {
+                        o.ids.push(id.clone());
+                    }
+                }
+            }
+            None => list.push(Off { app: target.to_string(), ids: ids.clone(), at: crate::history::now_time() }),
+        }
+        save_off(&list);
+        return Ok(t!(
+            "Turned off {} incoming-connection rule(s) of {name}. They weren't deleted; turn them back on with: asbrun firewall on {name}",
+            "{name} için {} gelen bağlantı kuralı kapatıldı. Kurallar silinmedi; yeniden açmak için: asbrun firewall on {name}",
+            ids.len()
+        ));
+    }
+    Ok(t!("Incoming connections to {name} are now blocked.", "{name} uygulamasına gelen bağlantılar artık engelleniyor."))
+}
+
+/// Undoes [`turn_off`]. On Windows only apps Asbrun turned off can be
+/// turned back on.
+pub fn turn_on(target: &str) -> anyhow::Result<String> {
+    let name = target_name(target);
+    if cfg!(target_os = "windows") {
+        let mut list = turned_off();
+        let Some(i) = list.iter().position(|o| o.app.eq_ignore_ascii_case(target)) else {
+            anyhow::bail!("{}", t!("Asbrun didn't turn off {name}, so it can't turn it back on.", "{name} Asbrun tarafından kapatılmadı, bu yüzden yeniden açılamaz."));
+        };
+        crate::platform::firewall_app_on(target, &list[i].ids)?;
+        list.remove(i);
+        save_off(&list);
+        return Ok(t!("Incoming-connection rules of {name} are on again.", "{name} için gelen bağlantı kuralları yeniden açık."));
+    }
+    crate::platform::firewall_app_on(target, &[])?;
+    Ok(t!("Incoming connections to {name} are allowed again.", "{name} uygulamasına gelen bağlantılara yeniden izin veriliyor."))
+}
+
+/// Finds the app the user means (CLI): `node`, `node.exe`, `Spotify`, an
+/// app path. `allowed` picks the allowed or the blocked list.
+pub fn find_target(s: &Status, query: &str, allowed: bool) -> anyhow::Result<String> {
+    let q = query.trim().to_lowercase();
+    let hit = |t: &str| {
+        let name = target_name(t).to_lowercase();
+        t.to_lowercase() == q || name == q || name.strip_suffix(".exe") == Some(q.as_str())
+    };
+    if let Some(t) = groups(&s.rules, allowed).into_iter().filter_map(|g| g.target).find(|t| hit(t)) {
+        return Ok(t);
+    }
+    if groups(&s.rules, allowed).iter().any(|g| g.system && g.name.to_lowercase() == q) {
+        anyhow::bail!("{}", crate::ts("The system's own rules can't be changed.", "Sistemin kendi kuralları değiştirilemez."));
+    }
+    anyhow::bail!(
+        "{}",
+        if allowed {
+            t!("No app named '{query}' is allowed in on this network (see: asbrun firewall).", "Bu ağda içeri izin verilen '{query}' adlı bir uygulama yok (bkz. asbrun firewall).")
+        } else {
+            t!("No blocked app named '{query}' (see: asbrun firewall).", "'{query}' adlı engelli bir uygulama yok (bkz. asbrun firewall).")
+        }
+    )
 }
 
 // ------------------------------------------------------------------ parsers
@@ -296,7 +425,8 @@ pub fn parse_windows_json(json: &str) -> Option<Status> {
             let ports = if ports == "*" { String::new() } else { ports.replace(' ', "") };
             let ra = r.ra.unwrap_or_default();
             let local_only = !ra.is_empty() && ra != "*" && ra.split(',').all(|a| a.eq_ignore_ascii_case("LocalSubnet") || a.eq_ignore_ascii_case("LocalSubnet4") || a.eq_ignore_ascii_case("LocalSubnet6") || crate::connections::scope_of(a.split(['/', '-']).next().unwrap_or(a)) == crate::connections::Scope::Local);
-            Rule { name, app, protocol, ports, local_only, allow: r.act.unwrap_or(1) == 1, system }
+            let target = if system { None } else { app.clone() };
+            Rule { name, app, protocol, ports, local_only, allow: r.act.unwrap_or(1) == 1, system, target }
         })
         .collect();
     Some(Status { backend: "Windows Firewall".into(), profiles, network: raw.net.filter(|n| !n.is_empty()), rules })
@@ -316,7 +446,8 @@ pub fn parse_socketfilterfw(state: &str, apps: &str) -> Status {
         let next = lines.peek().copied().unwrap_or("");
         let allow = !next.contains("Block");
         let name = path.rsplit('/').next().unwrap_or(path).trim_end_matches(".app").to_string();
-        rules.push(Rule { name: name.clone(), app: Some(name), protocol: String::new(), ports: String::new(), local_only: false, allow, system: path.starts_with("/System/") || path.starts_with("/usr/") });
+        let system = path.starts_with("/System/") || path.starts_with("/usr/");
+        rules.push(Rule { name: name.clone(), app: Some(name), protocol: String::new(), ports: String::new(), local_only: false, allow, system, target: (!system).then(|| path.to_string()) });
     }
     Status {
         backend: "macOS firewall".into(),
@@ -373,6 +504,7 @@ pub fn parse_ufw(out: &str) -> Status {
             local_only: from != "Anywhere" && crate::connections::scope_of(from.split('/').next().unwrap_or(from)) == crate::connections::Scope::Local,
             allow: cols[1].starts_with("ALLOW") || cols[1].starts_with("LIMIT"),
             system: false,
+            target: None,
         });
     }
     Status {
@@ -393,12 +525,12 @@ pub fn parse_firewalld(state: &str, list: &str) -> Status {
             inbound_block = Some(!t.trim().eq_ignore_ascii_case("ACCEPT"));
         } else if let Some(s) = l.strip_prefix("services:") {
             for svc in s.split_whitespace() {
-                rules.push(Rule { name: svc.into(), app: None, protocol: String::new(), ports: String::new(), local_only: false, allow: true, system: matches!(svc, "dhcpv6-client" | "mdns" | "samba-client" | "cockpit") });
+                rules.push(Rule { name: svc.into(), app: None, protocol: String::new(), ports: String::new(), local_only: false, allow: true, system: matches!(svc, "dhcpv6-client" | "mdns" | "samba-client" | "cockpit"), target: None });
             }
         } else if let Some(p) = l.strip_prefix("ports:") {
             for spec in p.split_whitespace() {
                 let (port, proto) = spec.split_once('/').unwrap_or((spec, ""));
-                rules.push(Rule { name: t!("Port {}", "Port {}", port), app: None, protocol: proto.to_ascii_uppercase(), ports: port.into(), local_only: false, allow: true, system: false });
+                rules.push(Rule { name: t!("Port {}", "Port {}", port), app: None, protocol: proto.to_ascii_uppercase(), ports: port.into(), local_only: false, allow: true, system: false, target: None });
             }
         }
     }
@@ -412,7 +544,16 @@ pub fn parse_firewalld(state: &str, list: &str) -> Status {
 
 /// Sample state for screenshots.
 pub fn demo() -> Status {
-    let r = |name: &str, app: Option<&str>, protocol: &str, ports: &str, local_only, allow, system| Rule { name: name.into(), app: app.map(str::to_string), protocol: protocol.into(), ports: ports.into(), local_only, allow, system };
+    let r = |name: &str, app: Option<&str>, protocol: &str, ports: &str, local_only, allow, system: bool| Rule {
+        name: name.into(),
+        app: app.map(str::to_string),
+        protocol: protocol.into(),
+        ports: ports.into(),
+        local_only,
+        allow,
+        system,
+        target: if system { None } else { app.map(str::to_string) },
+    };
     let p = |kind, active| Profile { kind, enabled: true, inbound_block: Some(true), outbound_allow: Some(true), active };
     Status {
         backend: "Windows Firewall".into(),
@@ -422,7 +563,6 @@ pub fn demo() -> Status {
             r("Spotify Music", Some("Spotify.exe"), "TCP", "", false, true, false),
             r("Spotify Music", Some("Spotify.exe"), "UDP", "", false, true, false),
             r("Node.js JavaScript Runtime", Some("node.exe"), "TCP", "", false, true, false),
-            r("Steam", Some("steam.exe"), "UDP", "", false, true, false),
             r("File and Printer Sharing (SMB-In)", None, "TCP", "445", true, true, true),
             r("File and Printer Sharing (NB-Session-In)", None, "TCP", "139", true, true, true),
             r("Network Discovery (LLMNR-UDP-In)", None, "UDP", "5355", true, true, true),
@@ -456,6 +596,25 @@ mod tests {
         assert_eq!(t, "The firewall is on for this network");
         assert!(d.starts_with("\"HomeWiFi\" uses the Private profile."));
         assert!(report(&s).contains("Private        on  ← in use"));
+    }
+
+    #[test]
+    fn targets_and_groups() {
+        crate::i18n::set_lang(crate::Lang::En);
+        let s = demo();
+        let g = groups(&s.rules, true);
+        assert_eq!(g.iter().find(|g| g.name == "Spotify.exe").and_then(|g| g.target.clone()).as_deref(), Some("Spotify.exe"));
+        assert!(g.iter().filter(|g| g.system).all(|g| g.target.is_none()));
+        assert_eq!(find_target(&s, "node", true).unwrap(), "node.exe");
+        assert_eq!(find_target(&s, "SPOTIFY.EXE", true).unwrap(), "Spotify.exe");
+        assert!(find_target(&s, "gameserver", true).is_err());
+        assert_eq!(find_target(&s, "gameserver", false).unwrap(), "gameserver.exe");
+        assert!(find_target(&s, "File and Printer Sharing", true).unwrap_err().to_string().contains("system's own"));
+        assert_eq!(target_name("/Applications/Spotify.app"), "Spotify");
+        let mac = parse_socketfilterfw("Firewall is enabled. (State = 1)", "1 :  /Applications/Spotify.app \n \t (Allow incoming connections) \n2 :  /usr/libexec/sharingd \n \t (Allow incoming connections) \n");
+        assert_eq!(mac.rules[0].target.as_deref(), Some("/Applications/Spotify.app"));
+        assert_eq!(mac.rules[1].target, None);
+        assert_eq!(find_target(&mac, "spotify", true).unwrap(), "/Applications/Spotify.app");
     }
 
     #[test]
