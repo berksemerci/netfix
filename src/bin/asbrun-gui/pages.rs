@@ -108,39 +108,6 @@ fn planned(p: Page) -> (&'static str, Vec<(&'static str, &'static str)>) {
                 f("Network comparison", "Ağ karşılaştırma", "Compare Wi-Fi, Ethernet and networks you used.", "Wi-Fi, Ethernet ve kullandığınız ağları karşılaştırın."),
             ],
         ),
-        Page::Ping => (
-            ts("Check how a host answers and the path traffic takes.", "Bir sunucunun nasıl yanıt verdiğini ve trafiğin izlediği yolu görün."),
-            vec![
-                f("Ping test", "Ping testi", "Round-trip time and packet loss.", "Gidiş-dönüş süresi ve paket kaybı."),
-                f("Traceroute", "Yol izleme", "Every hop to the host, with timings.", "Sunucuya kadar her durak ve süreleri."),
-            ],
-        ),
-        Page::Bench => (
-            ts("Find the fastest DNS server from where you are.", "Bulunduğunuz yerden en hızlı DNS sunucusunu bulun."),
-            vec![f("DNS benchmark", "DNS karşılaştırma", "Times lookups on popular resolvers and your own.", "Popüler sunucularda ve sizinkinde sorgu sürelerini ölçer.")],
-        ),
-        Page::Ethernet => (
-            ts("Check the cable connection.", "Kablolu bağlantıyı kontrol edin."),
-            vec![f("Ethernet analyzer", "Ethernet analizi", "Link speed, duplex and errors.", "Bağlantı hızı, çift yön ve hatalar.")],
-        ),
-        Page::Devices => (
-            ts("See what else is on your network.", "Ağınızda başka neler olduğunu görün."),
-            vec![f("Local network discovery", "Yerel ağ keşfi", "Devices with names, addresses and makers.", "Cihazlar; adları, adresleri ve üreticileri.")],
-        ),
-        Page::Adapters => (
-            ts("Everything about your network adapters.", "Ağ bağdaştırıcılarınız hakkında her şey."),
-            vec![
-                f("Network adapter manager", "Ağ bağdaştırıcısı yöneticisi", "Turn adapters on and off, see their state.", "Bağdaştırıcıları açın, kapatın, durumlarını görün."),
-                f("Network information", "Ağ bilgileri", "Addresses, gateway and DNS per adapter.", "Bağdaştırıcı başına adresler, ağ geçidi ve DNS."),
-                f("MAC address viewer", "MAC adresi görüntüleyici", "Hardware addresses of every adapter.", "Her bağdaştırıcının donanım adresi."),
-                f("IPv4 & IPv6 manager", "IPv4 ve IPv6 yöneticisi", "Static or automatic addresses.", "Sabit ya da otomatik adresler."),
-                f("MTU optimization", "MTU iyileştirme", "Find and set the best packet size.", "En iyi paket boyutunu bulun ve ayarlayın."),
-            ],
-        ),
-        Page::Hosts => (
-            ts("Edit the hosts file safely.", "Hosts dosyasını güvenle düzenleyin."),
-            vec![f("Hosts manager", "Hosts yöneticisi", "Add, turn off and remove entries, with a backup.", "Girdi ekleyin, kapatın, silin; yedekle birlikte.")],
-        ),
         _ => ("", Vec::new()),
     }
 }

@@ -1,6 +1,6 @@
 [package]
 name = "asbrun"
-version = "0.8.0"
+version = "0.9.0"
 edition = "2021"
 description = "Asbrun, a cross-platform network management utility: flush DNS, renew IP, switch DNS, manage the proxy and find the clearest Wi-Fi channel"
 license = "MIT"
